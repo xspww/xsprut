@@ -8,6 +8,7 @@ import {
 } from "../lib/dbCache";
 import { ROBLOX_CHANNELS, RobloxChannel } from "../lib/constants";
 import logger from "../lib/logger";
+import config from "../lib/config";
 import { notifyOperator } from "../lib/errorReporter";
 import { fetchRobloxPrimary } from "../lib/robloxVersion";
 import {
@@ -104,8 +105,11 @@ function logMissingHash(channel: RobloxChannel, data: unknown) {
   logger.warn(
     `No clientVersionUpload for ${channel} (fetch returned ${data === null ? "null/non-200 response" : "a payload without a hash"}) — skipping this check. ` +
       (channel === "ZBeta"
-        ? `Set ROBLOX_CHANNEL_TOKEN to allow ZBeta requests. ` +
-          `Updates stay undetected until the channel is reachable again.`
+        ? config.ROBLOX_CHANNEL_TOKEN
+          ? `The ZBeta token was rejected or expired. Replace ROBLOX_CHANNEL_TOKEN. ` +
+            `Updates stay undetected until the channel is reachable again.`
+          : `Set ROBLOX_CHANNEL_TOKEN to allow ZBeta requests. ` +
+            `Updates stay undetected until the channel is reachable again.`
         : `This usually means Roblox is restricting the channel endpoint, so updates there will NOT be detected until it is reachable again.`),
   );
 }
@@ -115,6 +119,23 @@ function logMissingHash(channel: RobloxChannel, data: unknown) {
 // existing detection logic then alerts immediately for any hash it has not
 // seen before.
 const missingChannels = new Set<RobloxChannel>();
+
+const lastReachabilityNoticeAt = new Map<RobloxChannel, number>();
+const REACHABILITY_NOTICE_COOLDOWN_MS = 10 * 60 * 1000;
+
+function notifyUnreachable(channel: RobloxChannel) {
+  const now = Date.now();
+  if (now - (lastReachabilityNoticeAt.get(channel) ?? 0) < REACHABILITY_NOTICE_COOLDOWN_MS) return;
+  lastReachabilityNoticeAt.set(channel, now);
+  notifyOperator(
+    `${channel} channel unreachable`,
+    channel === "ZBeta"
+      ? config.ROBLOX_CHANNEL_TOKEN
+        ? "The ZBeta token was rejected or expired. Replace ROBLOX_CHANNEL_TOKEN."
+        : "Set ROBLOX_CHANNEL_TOKEN to allow ZBeta requests."
+      : "The endpoint returned no usable version.",
+  );
+}
 
 // ─── False-revert guards ─────────────────────────────────────────────────────
 // Root cause of the 2026-09-10 spam (13 revert alerts in ~40 min alternating
@@ -145,6 +166,7 @@ export function __resetMonitoringState() {
   confirmationTracker.reset();
   lastRevertAlertAt.clear();
   missingChannels.clear();
+  lastReachabilityNoticeAt.clear();
   weaoFallbackActive = false;
   missStreak.clear();
   slowUntil.clear();
@@ -164,14 +186,7 @@ export async function checkChannel(channel: RobloxChannel): Promise<boolean> {
     // Keep blind-skip failures visible: without this, a locked-down channel is
     // polled every 10s and silently ignored forever (see logMissingHash below).
     logMissingHash(channel, data);
-    if (!missingChannels.has(channel)) {
-      notifyOperator(
-        `${channel} channel unreachable`,
-        channel === "ZBeta"
-          ? "Set ROBLOX_CHANNEL_TOKEN to allow ZBeta requests."
-          : "The endpoint returned no usable version.",
-      );
-    }
+    if (!missingChannels.has(channel)) notifyUnreachable(channel);
     missingChannels.add(channel);
     return false;
   }
