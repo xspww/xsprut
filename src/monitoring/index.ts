@@ -8,6 +8,7 @@ import {
 } from "../lib/dbCache";
 import { ROBLOX_CHANNELS, RobloxChannel } from "../lib/constants";
 import logger from "../lib/logger";
+import { notifyOperator } from "../lib/errorReporter";
 import { fetchRobloxPrimary } from "../lib/robloxVersion";
 import {
   fetchWeaoCurrentLiveHash,
@@ -102,7 +103,10 @@ function logMissingHash(channel: RobloxChannel, data: unknown) {
   lastNoHashLogAt.set(channel, now);
   logger.warn(
     `No clientVersionUpload for ${channel} (fetch returned ${data === null ? "null/non-200 response" : "a payload without a hash"}) — skipping this check. ` +
-      `This usually means Roblox is restricting the channel endpoint, so updates there will NOT be detected until it is reachable again.`,
+      (channel === "ZBeta"
+        ? `Set ROBLOX_CHANNEL_TOKEN to allow ZBeta requests. ` +
+          `Updates stay undetected until the channel is reachable again.`
+        : `This usually means Roblox is restricting the channel endpoint, so updates there will NOT be detected until it is reachable again.`),
   );
 }
 
@@ -160,6 +164,14 @@ export async function checkChannel(channel: RobloxChannel): Promise<boolean> {
     // Keep blind-skip failures visible: without this, a locked-down channel is
     // polled every 10s and silently ignored forever (see logMissingHash below).
     logMissingHash(channel, data);
+    if (!missingChannels.has(channel)) {
+      notifyOperator(
+        `${channel} channel unreachable`,
+        channel === "ZBeta"
+          ? "Set ROBLOX_CHANNEL_TOKEN to allow ZBeta requests."
+          : "The endpoint returned no usable version.",
+      );
+    }
     missingChannels.add(channel);
     return false;
   }
@@ -169,6 +181,7 @@ export async function checkChannel(channel: RobloxChannel): Promise<boolean> {
   // again (existing logic below will alert for any unseen hash right away).
   if (missingChannels.delete(channel)) {
     logger.info(`${channel} channel is reachable again — resuming detection.`);
+    notifyOperator(`${channel} channel reachable again`, `The ${channel} endpoint is returning versions again.`);
   }
 
   const currentState = getChannelState(channel);

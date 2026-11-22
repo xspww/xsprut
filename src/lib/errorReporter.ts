@@ -91,6 +91,20 @@ export function reportError(title: string, error: unknown, context?: string): vo
 }
 
 /**
+ * Send a short operator notice. Bypasses throttling: reachability changes are
+ * rare and each one deserves its own message.
+ */
+export function notifyOperator(title: string, detail: string): void {
+  if (!config.ERROR_WEBHOOK_URL) return;
+  const lines = [
+    `⚠️ **${title}**`,
+    `**Time:** <t:${Math.floor(Date.now() / 1000)}:f>`,
+    detail,
+  ];
+  void sendWebhook(lines.join("\n").slice(0, 1990));
+}
+
+/**
  * Attach the bot's own error/warn events. Run once during startup.
  * Process-level crash handlers live in src/index.ts (they keep the burst/exit
  * logic) and call reportError() themselves.

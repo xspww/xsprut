@@ -7,6 +7,7 @@ const {
   DISCORD_CLIENT_ID,
   DISCORD_GUILD_ID,
   CLIENTSETTINGS_BASE,
+  ROBLOX_CHANNEL_TOKEN,
   ENABLE_GUILD_MEMBERS_INTENT,
   ALLOWED_USER_IDS,
   COMMAND_COOLDOWN_MS,
@@ -40,6 +41,8 @@ const config = {
   // better than a hard requirement. Kept overridable for staging/proxy setups.
   CLIENTSETTINGS_BASE:
     CLIENTSETTINGS_BASE?.trim() || "https://clientsettings.roblox.com",
+  // Optional token for non-LIVE channels; ZBeta needs one.
+  ROBLOX_CHANNEL_TOKEN: ROBLOX_CHANNEL_TOKEN?.trim() || "",
   ENABLE_GUILD_MEMBERS_INTENT:
     ENABLE_GUILD_MEMBERS_INTENT?.toLowerCase() === "true",
   ALLOWED_USER_IDS: allowedUserIds,

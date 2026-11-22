@@ -95,7 +95,7 @@ npm start
 
 | คำสั่ง | การทำงาน |
 | --- | --- |
-| `?ver` / `?ver ZBeta` | แสดง Roblox version ปัจจุบัน (cache 30 วินาที, WEAO fallback สำหรับ LIVE) |
+| `?ver` / `?ver ZBeta` | แสดง Roblox version ปัจจุบัน (cache 30 วินาที, WEAO fallback สำหรับ LIVE) ZBeta ต้องการ `ROBLOX_CHANNEL_TOKEN` ส่วน LIVE ไม่ต้องการ |
 | `?inv` | สร้าง invite link ใช้ได้ครั้งเดียวสำหรับช่อง (หมดอายุใน 30 นาที, ลบอัตโนมัติหลัง 30 วินาที) ในโหมดยืนยัน **Code** คำตอบจะมี code แบบใช้ครั้งเดียว `XXXX-XXX-XXXX` ที่สร้างสำหรับ invite นั้นด้วย |
 
 `?inv` ต้องการให้ bot มีสิทธิ์ `Create Instant Invite`

@@ -24,9 +24,13 @@ export async function fetchRobloxPrimary(
   channel: string,
 ): Promise<RobloxPrimaryPayload | null> {
   try {
+    const headers =
+      channel !== "LIVE" && config.ROBLOX_CHANNEL_TOKEN
+        ? { "Roblox-Channel-Token": config.ROBLOX_CHANNEL_TOKEN }
+        : undefined;
     const data = await fetchJsonWithRetry<RobloxPrimaryPayload>(
       `${config.CLIENTSETTINGS_BASE}/v2/client-version/WindowsPlayer/channel/${channel}`,
-      { retries: 3, timeoutMs: 8000 },
+      { retries: 3, timeoutMs: 8000, headers },
     );
     return data;
   } catch {

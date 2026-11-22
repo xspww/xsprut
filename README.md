@@ -95,7 +95,7 @@ additionally requires the verified role, Administrator, or server ownership.
 
 | Command | Action |
 | --- | --- |
-| `?ver` / `?ver ZBeta` | Show the current Roblox version (cached 30s, WEAO fallback for LIVE) |
+| `?ver` / `?ver ZBeta` | Show the current Roblox version (cached 30s, WEAO fallback for LIVE). ZBeta needs `ROBLOX_CHANNEL_TOKEN`; LIVE does not. |
 | `?inv` | Create a 1-use invite link for the channel (expires in 30 min, auto-deleted after 30s). In **Code** verification mode the reply also contains one single-use `XXXX-XXX-XXXX` code created for that invite. |
 
 `?inv` needs the bot to have the `Create Instant Invite` permission.
