@@ -5,6 +5,11 @@ import {
   getRobloxVersionDetails,
 } from "../lib/robloxVersion";
 import { setWeaoRbxversionSnapshot } from "../lib/weaoVersions";
+import {
+  fetchWeaoLatestChangelog,
+  formatChangelogForAlert,
+  truncateChangelog,
+} from "../lib/weaoChangelogs";
 import { fetchJsonWithRetry } from "../lib/http";
 import {
   ActionRowBuilder,
@@ -55,6 +60,8 @@ type ExecutorStatusConfig = {
 export type WeaoExploit = {
   title?: string;
   version?: string;
+  // Key used by WEAO's changelog endpoint (/api/status/exploits/changelogs/[trackerId]).
+  trackerId?: string;
   updateStatus?: boolean;
   updatedDate?: string;
   websitelink?: string;
@@ -165,8 +172,8 @@ async function fetchRobloxLiveVersion(): Promise<string> {
 /**
  * Build the Components v2 container for an executor update alert.
  * Mirrors the legacy embed: green accent, title/description, version info,
- * date, detection info and footer. When a logo URL is available it is shown
- * as the executor's thumbnail (Section accessory, right side).
+ * date, detection info, changelog (when available) and footer. When a logo URL
+ * is available it is shown as the executor's thumbnail (Section accessory, right side).
  */
 export function createExecutorUpdateContainer(opts: {
   displayName: string;
@@ -175,6 +182,7 @@ export function createExecutorUpdateContainer(opts: {
   banwaveText?: string | null;
   nowUnix: number;
   logoUrl?: string | null;
+  changelogText?: string | null;
 }): ContainerBuilder {
   const headerText = new TextDisplayBuilder().setContent(
     `### An exploit update has been detected!\n\n**${opts.displayName}** has been updated for **Windows**!`,
@@ -208,6 +216,13 @@ export function createExecutorUpdateContainer(opts: {
 
   container.addSeparatorComponents(new SeparatorBuilder());
 
+  // Changelog is optional: exploits without a tracked changelog (or a failed
+  // fetch) keep the original card layout.
+  if (opts.changelogText) {
+    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(opts.changelogText));
+    container.addSeparatorComponents(new SeparatorBuilder());
+  }
+
   return container.addTextDisplayComponents(footerText);
 }
 
@@ -224,6 +239,15 @@ export async function sendExecutorUpdateAlert(
   const alertChannels = getExecutorAlerts(searchName, guildId);
   if (alertChannels.length === 0) return;
 
+  // One fetch for all channels of this alert (cached for 5 min). A missing or
+  // failed changelog never blocks the update alert itself.
+  const changelogEntry = await fetchWeaoLatestChangelog(exploit.trackerId);
+  const changelogText = formatChangelogForAlert(changelogEntry);
+  const changelogForContent =
+    typeof changelogEntry?.changelog === "string"
+      ? truncateChangelog(changelogEntry.changelog.trim())
+      : "";
+
   const nowUnix = Math.floor(Date.now() / 1000);
   const verDisplay = exploit.version?.trim() || "N/A";
   const banwaveText = formatLastBanwave(exploit.detectionReason);
@@ -234,6 +258,8 @@ export async function sendExecutorUpdateAlert(
       verDisplay,
       banwaveText,
       nowUnix,
+      changelogText,
+      changelogForContent,
     });
   }
 }
@@ -242,10 +268,17 @@ export async function sendExecutorUpdateAlert(
 async function sendExecutorAlertToChannel(
   alert: { channelId: string; displayName: string; customContent?: string },
   exploit: WeaoExploit,
-  data: { robloxVersion: string; verDisplay: string; banwaveText: string | null; nowUnix: number },
+  data: {
+    robloxVersion: string;
+    verDisplay: string;
+    banwaveText: string | null;
+    nowUnix: number;
+    changelogText: string | null;
+    changelogForContent: string;
+  },
 ) {
   const { channelId, displayName, customContent } = alert;
-  const { robloxVersion, verDisplay, banwaveText, nowUnix } = data;
+  const { robloxVersion, verDisplay, banwaveText, nowUnix, changelogText, changelogForContent } = data;
 
   const container = createExecutorUpdateContainer({
     displayName,
@@ -254,6 +287,7 @@ async function sendExecutorAlertToChannel(
     banwaveText,
     nowUnix,
     logoUrl: exploit.slug?.logo,
+    changelogText,
   });
 
   // Prepare custom content with placeholder support (same tokens as alerts)
@@ -262,6 +296,7 @@ async function sendExecutorAlertToChannel(
     channel: robloxVersion,
     version: verDisplay,
     date: `<t:${nowUnix}:F>`,
+    changelog: changelogForContent,
   });
 
   // Send the Components v2 alert to the channel

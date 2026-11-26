@@ -20,10 +20,11 @@ export type V2ContentTokens = {
   channel?: string;
   version?: string;
   date?: string;
+  changelog?: string;
 };
 
 /**
- * Replace {hash}/{channel}/{version}/{date} tokens in custom content.
+ * Replace {hash}/{channel}/{version}/{date}/{changelog} tokens in custom content.
  * Returns undefined when the input is missing or empty after interpolation.
  */
 export function interpolateV2Content(
@@ -36,6 +37,7 @@ export function interpolateV2Content(
     .replace(/\{channel\}/g, tokens.channel ?? "")
     .replace(/\{version\}/g, tokens.version ?? "")
     .replace(/\{date\}/g, tokens.date ?? "")
+    .replace(/\{changelog\}/g, tokens.changelog ?? "")
     .trim();
   return result === "" ? undefined : result;
 }

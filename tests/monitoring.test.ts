@@ -1,6 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { formatLastBanwave } from "../src/monitoring/executorStatus";
+import {
+  createExecutorUpdateContainer,
+  formatLastBanwave,
+} from "../src/monitoring/executorStatus";
 
 const YEAR = new Date().getFullYear();
 
@@ -22,5 +25,55 @@ describe("formatLastBanwave", () => {
 
   it("passes through unparseable banwave text verbatim", () => {
     assert.equal(formatLastBanwave("Last banwave: soon"), "Last banwave: soon");
+  });
+});
+
+/** All TextDisplay strings of a rendered Components v2 container. */
+function textContents(value: unknown): string[] {
+  if (!value || typeof value !== "object") return [];
+  const node = value as { content?: unknown; components?: unknown };
+  const texts: string[] = [];
+  if (typeof node.content === "string") texts.push(node.content);
+  if (Array.isArray(node.components)) {
+    for (const component of node.components) texts.push(...textContents(component));
+  }
+  return texts;
+}
+
+const alertBase = {
+  displayName: "Real",
+  verDisplay: "3.2.3",
+  robloxVersion: "version-2c6fd5e09aaf4cfa",
+  nowUnix: 1795318591,
+};
+
+describe("createExecutorUpdateContainer changelog", () => {
+  it("renders the changelog as its own text display", () => {
+    const texts = textContents(
+      createExecutorUpdateContainer({
+        ...alertBase,
+        changelogText: "**Changelog (3.2.3):**\n* Luau 0.747 -> 0.748",
+      }).toJSON(),
+    );
+
+    assert.ok(texts.includes("**Changelog (3.2.3):**\n* Luau 0.747 -> 0.748"));
+  });
+
+  it("keeps the original card when there is no changelog", () => {
+    const texts = textContents(createExecutorUpdateContainer(alertBase).toJSON());
+    assert.equal(texts.some((text) => text.includes("Changelog")), false);
+    assert.ok(texts.some((text) => text.includes("An exploit update has been detected!")));
+    assert.ok(texts.some((text) => text.includes("Powered by WEAO")));
+  });
+
+  it("renders the changelog even when the executor has no logo", () => {
+    const texts = textContents(
+      createExecutorUpdateContainer({
+        ...alertBase,
+        logoUrl: null,
+        changelogText: "**Changelog (3.2.3):**\n* Fixed stability issues",
+      }).toJSON(),
+    );
+    assert.ok(texts.some((text) => text.includes("* Fixed stability issues")));
   });
 });
