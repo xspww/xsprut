@@ -171,9 +171,10 @@ async function fetchRobloxLiveVersion(): Promise<string> {
 
 /**
  * Build the Components v2 container for an executor update alert.
- * Mirrors the legacy embed: green accent, title/description, version info,
- * date, detection info, changelog (when available) and footer. When a logo URL
- * is available it is shown as the executor's thumbnail (Section accessory, right side).
+ * Label-over-value rows mirror the WEAO embed style: green accent, bold
+ * heading, version info, date, detection info, changelog and subtext footer.
+ * When a logo URL is available it is shown as the executor's thumbnail
+ * (Section accessory, right side).
  */
 export function createExecutorUpdateContainer(opts: {
   displayName: string;
@@ -185,7 +186,7 @@ export function createExecutorUpdateContainer(opts: {
   changelogText?: string | null;
 }): ContainerBuilder {
   const headerText = new TextDisplayBuilder().setContent(
-    `### An exploit update has been detected!\n\n**${opts.displayName}** has been updated for **Windows**!`,
+    `**An exploit update has been detected!**\n\n**${opts.displayName}** has been updated for **Windows**!`,
   );
 
   // Detection info row is optional — only shown when the executor was caught
@@ -193,13 +194,15 @@ export function createExecutorUpdateContainer(opts: {
   const banwaveRow = opts.banwaveText ? `\n**Last banwave:** \`${opts.banwaveText}\`` : "";
 
   const detailsText = new TextDisplayBuilder().setContent(
-    `**New Version:** \`${opts.verDisplay}\`\n` +
-      `**Roblox Version:** \`${opts.robloxVersion}\`\n` +
-      `**Date:** <t:${opts.nowUnix}:F>` +
+    `**New Version:**\n\`${opts.verDisplay}\`\n\n` +
+      `**Roblox Version:**\n\`${opts.robloxVersion}\`\n\n` +
+      `**Date:**\n<t:${opts.nowUnix}:F>` +
       banwaveRow,
   );
 
-  const footerText = new TextDisplayBuilder().setContent("-# Powered by WEAO");
+  const footerText = new TextDisplayBuilder().setContent(
+    "-# 🌐 Powered by WEAO, The #1 Roblox exploit status tracker",
+  );
 
   const container = new ContainerBuilder().setAccentColor(0x22c55e);
 

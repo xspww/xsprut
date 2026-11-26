@@ -48,6 +48,24 @@ const alertBase = {
 };
 
 describe("createExecutorUpdateContainer changelog", () => {
+  it("uses the WEAO-style heading, label-over-value rows and subtext footer", () => {
+    const texts = textContents(createExecutorUpdateContainer(alertBase).toJSON());
+
+    assert.ok(
+      texts.includes(
+        "**An exploit update has been detected!**\n\n**Real** has been updated for **Windows**!",
+      ),
+    );
+    assert.ok(
+      texts.includes(
+        "**New Version:**\n`3.2.3`\n\n**Roblox Version:**\n`version-2c6fd5e09aaf4cfa`\n\n**Date:**\n<t:1795318591:F>",
+      ),
+    );
+    assert.ok(
+      texts.includes("-# 🌐 Powered by WEAO, The #1 Roblox exploit status tracker"),
+    );
+  });
+
   it("renders the changelog as its own text display", () => {
     const texts = textContents(
       createExecutorUpdateContainer({
