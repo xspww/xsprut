@@ -17,8 +17,8 @@ const CHANGELOGS_URL = "https://weao.xyz/api/status/exploits/changelogs";
 const CACHE_TTL_MS = 5 * 60_000;
 const FAILURE_LOG_INTERVAL_MS = 10 * 60_000;
 
-// A Components v2 message allows 4,000 characters across its text displays.
-// Leave room for the heading, fences and the rest of the alert card.
+// A TextDisplay component accepts at most 4,000 characters. Leave room for the
+// heading and other components in the alert card.
 export const ALERT_CHANGELOG_MAX_CHARS = 3_500;
 
 export type WeaoChangelogEntry = {
