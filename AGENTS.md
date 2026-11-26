@@ -62,6 +62,74 @@ slop-detector scan . --js --config .slopconfig.yaml --ci-mode hard --ci-report
 - The detector's `review` / `pulse` / `sweep` commands read only the Python file results, so they return empty for this repo. The `scan` command and `--ci-mode` gate do work.
 - The CI job pins `ai-slop-detector` to an exact version. A new release can change the score, so bumping the pin is a deliberate step: change it, run the scan locally, and check the number before letting CI enforce it. The gate report is uploaded as the `ai-slop-report` artifact.
 
+## Cloud deploy (bot-hosting.net)
+
+- Deployment: name **Roblox**, id `6efce72b-443e-41dc-b9c1-68b363de8efa`, runtime `nodejs` 22, entry `dist/index.js`, start command `npm install --no-fund --no-audit --include=dev && npm run build && exec node dist/index.js`. `dist/` is rebuilt on every boot — never upload it.
+- REST API: `https://bot-hosting.net/api/v1`, auth header `Authorization: Bearer $BOT_HOSTING_API_KEY`. Keep the key in an environment variable outside the repo. **Never put the key in AGENTS.md, docs, source, or a commit.** The key needs scopes `deployments:read`, `deployments:write`, `deployments:power`, `files:write`. Rate limit: 120 requests/min/key.
+- **Auto-pull is disabled** on the deployment (`GET /deployments/:id/git` → `autoPull: false`). Local commits are not pushed without an explicit user request, so a restart with auto-pull enabled would pull GitHub `main` and overwrite uploaded files. Re-enable it only after the commit has actually been pushed.
+- Deploy flow: verify locally (`npm run build`, `npm run typecheck`, `npm test`), commit, then upload the changed files to the same absolute paths:
+  - `GET /deployments?brief=true` to confirm the deployment id.
+  - Small text files (≤5 MB total): `POST /deployments/:id/files/writeMany` with `{"files":[{"path":"/src/lib/example.ts","content":"<file contents>","mode":"overwrite"}]}`. This is exact-path and one round trip; prefer it over `files.write` for a batch.
+  - Large/binary files: `POST /deployments/:id/files/upload-url` with `{"path":"/"}`, then POST a multipart form with one or more `files` parts to the signed URL (15 min, single use). Pair with `files.decompress` to unpack an archive.
+  - Restart + verify in one call: `POST /deployments/:id/apply` with `{"restart":true,"waitSeconds":20}`. If it reports `state: offline` during the restart window, confirm with `GET /deployments/:id/diagnose?waitSeconds=45` before calling it a failure — the log tail may be from the previous process.
+  - If an uploaded file looks stale after a restart, re-read it with `GET /deployments/:id/files/content?path=/src/lib/example.ts` and check `GET /deployments/:id/git` for `autoPull`.
+- **Never upload** `.env`, `data.db*`, `node_modules/`, `dist/`, or `.git/`. The cloud copy already has `.env`, the live database, and installed dependencies. Overwriting them leaks credentials or destroys state.
+
 ## What to trust
 
 - Executable truth: `.env.example`, `package.json` scripts, `tsconfig.json`, `docs/test-guild-checklist.md`, `.github/workflows/build.yml`, embedded DB migrations in `src/lib/db.ts`. Docs (`README.md`) agree with these; if they conflict, trust the executable/config source.
+
+
+# Git Auto Commit Policy
+
+The AI MUST commit all completed tasks automatically.
+
+## Rules
+
+1. After completing any coding task, inspect all changes.
+2. Run relevant tests, builds, and validation.
+3. Review `git diff` before committing.
+4. Stage all relevant changes.
+5. Create a Git commit automatically without asking for permission.
+6. Never leave completed tasks uncommitted.
+
+## Commit Message Convention
+
+Use Conventional Commits:
+
+- feat: New features
+- fix: Bug fixes
+- perf: Performance improvements
+- refactor: Code restructuring
+- docs: Documentation changes
+- style: UI or formatting changes
+- test: Tests
+- chore: Maintenance
+
+## Commit Format
+
+<type>(<scope>): <description>
+
+Examples:
+feat(runtime): add automatic recovery
+fix(ui): resolve window resize issue
+perf(engine): optimize task scheduling
+refactor(core): simplify state management
+
+## Safety
+
+- Never commit secrets, API keys, tokens, or credentials.
+- Never commit generated files unless required.
+- Never use git push unless explicitly requested.
+- Never commit unrelated user changes.
+- Never use git reset --hard or destructive Git commands.
+- If tests fail, report the failure and do not claim success.
+- Do not create empty commits.
+
+## Final Response
+
+After every task, report:
+- What changed
+- Tests performed
+- Commit hash
+- Commit message
