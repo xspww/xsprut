@@ -125,7 +125,8 @@ export function truncateChangelog(
 export function formatChangelogForAlert(entry: WeaoChangelogEntry | null): string | null {
   const text = typeof entry?.changelog === "string" ? entry.changelog.trim() : "";
   if (!text) return null;
-  const version = typeof entry?.version === "string" ? entry.version.trim().slice(0, 60) : "";
-  const heading = version ? `**Changelog (${version}):**` : "**Changelog:**";
-  return `${heading}\n${truncateChangelog(text)}`;
+  // Discord renders fenced markdown as a monospace code box. The version is
+  // already in the card's "New Version" row, so the heading stays just
+  // "Changelog:" — matching the requested layout.
+  return `**Changelog:**\n\`\`\`\n${truncateChangelog(text)}\n\`\`\``;
 }

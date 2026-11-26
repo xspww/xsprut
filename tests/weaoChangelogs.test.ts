@@ -122,7 +122,7 @@ describe("fetchWeaoLatestChangelog", () => {
 });
 
 describe("formatChangelogForAlert", () => {
-  it("includes the version and keeps line breaks", () => {
+  it("renders a Changelog heading plus a fenced code block", () => {
     const text = formatChangelogForAlert({
       version: "3.2.3",
       changelog: "* Luau 0.747 -> 0.748\r\n* Fixed stability issues",
@@ -130,13 +130,17 @@ describe("formatChangelogForAlert", () => {
     });
     assert.equal(
       text,
-      "**Changelog (3.2.3):**\n* Luau 0.747 -> 0.748\r\n* Fixed stability issues",
+      "**Changelog:**\n```\n* Luau 0.747 -> 0.748\r\n* Fixed stability issues\n```",
     );
   });
 
-  it("labels entries that have no version", () => {
-    const text = formatChangelogForAlert({ changelog: "No version", timestamp: 1 });
-    assert.equal(text, "**Changelog:**\nNo version");
+  it("does not repeat the version in the heading", () => {
+    const text = formatChangelogForAlert({ version: "3.2.3", changelog: "text", timestamp: 1 });
+    assert.equal(text, "**Changelog:**\n```\ntext\n```");
+    assert.equal(
+      formatChangelogForAlert({ changelog: "No version", timestamp: 1 }),
+      "**Changelog:**\n```\nNo version\n```",
+    );
   });
 
   it("caps long changelogs below the 4,000-character TextDisplay limit", () => {
@@ -147,7 +151,8 @@ describe("formatChangelogForAlert", () => {
     });
     assert.ok(text);
     assert.ok(text.length <= 4_000);
-    assert.ok(text.endsWith("…"));
+    assert.ok(text.includes("…"));
+    assert.ok(text.endsWith("\n```"));
     assert.equal(truncateChangelog("short").length, 5);
     assert.equal(ALERT_CHANGELOG_MAX_CHARS, 3_500);
   });

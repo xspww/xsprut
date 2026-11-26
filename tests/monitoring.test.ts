@@ -52,11 +52,11 @@ describe("createExecutorUpdateContainer changelog", () => {
     const texts = textContents(
       createExecutorUpdateContainer({
         ...alertBase,
-        changelogText: "**Changelog (3.2.3):**\n* Luau 0.747 -> 0.748",
+        changelogText: "**Changelog:**\n```\n* Luau 0.747 -> 0.748\n```",
       }).toJSON(),
     );
 
-    assert.ok(texts.includes("**Changelog (3.2.3):**\n* Luau 0.747 -> 0.748"));
+    assert.ok(texts.includes("**Changelog:**\n```\n* Luau 0.747 -> 0.748\n```"));
   });
 
   it("keeps the original card when there is no changelog", () => {
@@ -71,7 +71,7 @@ describe("createExecutorUpdateContainer changelog", () => {
       createExecutorUpdateContainer({
         ...alertBase,
         logoUrl: null,
-        changelogText: "**Changelog (3.2.3):**\n* Fixed stability issues",
+        changelogText: "**Changelog:**\n```\n* Fixed stability issues\n```",
       }).toJSON(),
     );
     assert.ok(texts.some((text) => text.includes("* Fixed stability issues")));
