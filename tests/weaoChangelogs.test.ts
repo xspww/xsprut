@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import {
   ALERT_CHANGELOG_MAX_CHARS,
   clearWeaoChangelogCache,
+  fetchWeaoChangelogForVersion,
   fetchWeaoLatestChangelog,
   formatChangelogForAlert,
+  pickChangelogForVersion,
   truncateChangelog,
 } from "../src/lib/weaoChangelogs";
 
@@ -121,7 +123,43 @@ describe("fetchWeaoLatestChangelog", () => {
   });
 });
 
+describe("pickChangelogForVersion", () => {
+  it("prefers the entry matching the alert version over a newer entry", async () => {
+    const payload = {
+      changelogs: [
+        { version: "3.2.3", changelog: "shipped now", timestamp: 100 },
+        { version: "3.2.4", changelog: "newer, unrelated", timestamp: 200 },
+      ],
+    };
+    assert.equal(pickChangelogForVersion(payload, "3.2.3")?.changelog, "shipped now");
+    assert.equal(pickChangelogForVersion(payload, "v3.2.3")?.changelog, "shipped now");
+
+    clearWeaoChangelogCache();
+    const entry = await fetchWeaoChangelogForVersion("ID-VERSION", "3.2.3", async () => payload);
+    assert.equal(entry?.changelog, "shipped now");
+  });
+
+  it("falls back to the newest entry when the version is missing", () => {
+    const payload = {
+      changelogs: [
+        { version: "3.2.3", changelog: "older", timestamp: 100 },
+        { version: "3.2.4", changelog: "newest", timestamp: 200 },
+      ],
+    };
+    assert.equal(pickChangelogForVersion(payload)?.changelog, "newest");
+    assert.equal(pickChangelogForVersion(payload, "9.9.9")?.changelog, "newest");
+  });
+});
+
 describe("formatChangelogForAlert", () => {
+  it("sanitizes triple backticks so the fenced changelog stays intact", () => {
+    assert.equal(truncateChangelog("before ```fence``` after"), "before '''fence''' after");
+    assert.equal(
+      formatChangelogForAlert({ version: "1", changelog: "use ```cmd``` here", timestamp: 1 }),
+      "**Changelog:**\n```\nuse '''cmd''' here\n```",
+    );
+  });
+
   it("renders a Changelog heading plus a fenced code block", () => {
     const text = formatChangelogForAlert({
       version: "3.2.3",

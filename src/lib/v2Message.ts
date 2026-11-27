@@ -1,4 +1,5 @@
 import {
+  ComponentType,
   MessageFlags,
   TextDisplayBuilder,
   type Message,
@@ -13,6 +14,54 @@ import {
  * injected as a TextDisplay above the other components. These helpers centralize
  * the placeholder interpolation + injection so every caller does it the same way.
  */
+
+/** Discord counts all TextDisplay content in a v2 message against one 4,000-character budget. */
+export const V2_TEXT_BUDGET = 4_000;
+
+/**
+ * Count the characters Discord charges against the v2 text budget. Works with
+ * component arrays, discord.js builders (`.components` / `.data`) and raw JSON.
+ */
+export function countV2TextChars(components: unknown): number {
+  if (Array.isArray(components)) {
+    return components.reduce<number>((sum, component) => sum + countV2TextChars(component), 0);
+  }
+  if (!components || typeof components !== "object") return 0;
+
+  const node = components as Record<string, unknown>;
+  const data =
+    node.data && typeof node.data === "object" && !Array.isArray(node.data)
+      ? (node.data as Record<string, unknown>)
+      : undefined;
+  const self = data ?? node;
+  const ownContent =
+    typeof self.content === "string" &&
+    (self.type === undefined || self.type === ComponentType.TextDisplay)
+      ? self.content.length
+      : 0;
+  const children = Array.isArray(node.components)
+    ? node.components
+    : data && Array.isArray(data.components)
+      ? data.components
+      : [];
+  return ownContent + countV2TextChars(children);
+}
+
+/** Trim injected custom content to the room left by the other text displays. */
+export function fitCustomContentToBudget(
+  components: unknown,
+  customContent: string | null | undefined,
+): string | undefined {
+  if (!customContent) return undefined;
+  const content = customContent.trim();
+  if (!content) return undefined;
+
+  const room = V2_TEXT_BUDGET - countV2TextChars(components);
+  if (room <= 0) return undefined;
+  if (content.length <= room) return content;
+  if (room === 1) return "…";
+  return `${content.slice(0, room - 1).trimEnd()}…`;
+}
 
 /** Tokens that can be interpolated into custom content on a Components v2 message. */
 export type V2ContentTokens = {
@@ -33,11 +82,11 @@ export function interpolateV2Content(
 ): string | undefined {
   if (!content) return undefined;
   const result = content
-    .replace(/\{hash\}/g, tokens.hash ?? "")
-    .replace(/\{channel\}/g, tokens.channel ?? "")
-    .replace(/\{version\}/g, tokens.version ?? "")
-    .replace(/\{date\}/g, tokens.date ?? "")
-    .replace(/\{changelog\}/g, tokens.changelog ?? "")
+    .replace(/\{hash\}/g, () => tokens.hash ?? "")
+    .replace(/\{channel\}/g, () => tokens.channel ?? "")
+    .replace(/\{version\}/g, () => tokens.version ?? "")
+    .replace(/\{date\}/g, () => tokens.date ?? "")
+    .replace(/\{changelog\}/g, () => tokens.changelog ?? "")
     .trim();
   return result === "" ? undefined : result;
 }
@@ -68,8 +117,9 @@ export async function sendV2Message(
     ...(options?.files ? { files: options.files } : {}),
   };
 
-  if (customContent) {
-    payload.components = [new TextDisplayBuilder().setContent(customContent), ...components];
+  const fittedContent = fitCustomContentToBudget(components, customContent);
+  if (fittedContent) {
+    payload.components = [new TextDisplayBuilder().setContent(fittedContent), ...components];
   }
 
   return channel.send(payload);

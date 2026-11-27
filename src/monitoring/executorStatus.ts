@@ -6,9 +6,11 @@ import {
 } from "../lib/robloxVersion";
 import { setWeaoRbxversionSnapshot } from "../lib/weaoVersions";
 import {
-  fetchWeaoLatestChangelog,
+  CHANGELOG_FENCE_OVERHEAD,
+  fetchWeaoChangelogForVersion,
   formatChangelogForAlert,
   truncateChangelog,
+  type WeaoChangelogEntry,
 } from "../lib/weaoChangelogs";
 import { fetchJsonWithRetry } from "../lib/http";
 import {
@@ -36,7 +38,13 @@ import {
   EMBED_REFRESH_INTERVAL_DEFAULT_MS,
   EMBED_SCHEDULER_TICK_MS,
 } from "../lib/constants";
-import { interpolateV2Content, sendV2Message } from "../lib/v2Message";
+import {
+  countV2TextChars,
+  fitCustomContentToBudget,
+  interpolateV2Content,
+  sendV2Message,
+  V2_TEXT_BUDGET,
+} from "../lib/v2Message";
 import { errorCode, isTimeoutError } from "../lib/errorMessage";
 import {
   getChannelState,
@@ -226,6 +234,83 @@ export function createExecutorUpdateContainer(opts: {
   return container.addTextDisplayComponents(footerText);
 }
 
+/**
+ * Render one executor alert against the shared v2 text budget. The changelog is
+ * placed either in the custom content's {changelog} token or in the card's
+ * fenced block, never in both.
+ */
+export function buildExecutorAlertMessage(opts: {
+  displayName: string;
+  verDisplay: string;
+  robloxVersion: string;
+  banwaveText?: string | null;
+  nowUnix: number;
+  logoUrl?: string | null;
+  customContent?: string;
+  changelogEntry: WeaoChangelogEntry | null;
+}): { container: ContainerBuilder; customContent?: string } {
+  const cardProps = {
+    displayName: opts.displayName,
+    verDisplay: opts.verDisplay,
+    robloxVersion: opts.robloxVersion,
+    banwaveText: opts.banwaveText,
+    nowUnix: opts.nowUnix,
+    logoUrl: opts.logoUrl,
+  };
+  const tokens = {
+    hash: opts.verDisplay,
+    channel: opts.robloxVersion,
+    version: opts.verDisplay,
+    date: `<t:${opts.nowUnix}:F>`,
+  };
+
+  const custom = opts.customContent;
+  const usesToken = typeof custom === "string" && custom.includes("{changelog}");
+  const tokenCount = usesToken && custom ? custom.split("{changelog}").length - 1 : 1;
+  const literalChars = usesToken && custom
+    ? custom.replace(/\{changelog\}/g, "").length
+    : (custom?.length ?? 0);
+
+  const cardWithoutChangelog = createExecutorUpdateContainer({
+    ...cardProps,
+    changelogText: null,
+  });
+  const baseContent = interpolateV2Content(custom, { ...tokens, changelog: "" });
+  const room = V2_TEXT_BUDGET - countV2TextChars([cardWithoutChangelog]) - literalChars;
+  const changelogText =
+    typeof opts.changelogEntry?.changelog === "string" ? opts.changelogEntry.changelog.trim() : "";
+  const perChangelog = Math.floor(
+    (room - (usesToken ? 0 : CHANGELOG_FENCE_OVERHEAD)) / tokenCount,
+  );
+  const changelog = changelogText && perChangelog > 0
+    ? truncateChangelog(changelogText, perChangelog)
+    : "";
+
+  if (!changelog) {
+    return {
+      container: cardWithoutChangelog,
+      customContent: fitCustomContentToBudget(cardWithoutChangelog, baseContent),
+    };
+  }
+  if (usesToken) {
+    return {
+      container: cardWithoutChangelog,
+      customContent: fitCustomContentToBudget(
+        cardWithoutChangelog,
+        interpolateV2Content(custom, { ...tokens, changelog }),
+      ),
+    };
+  }
+  const card = createExecutorUpdateContainer({
+    ...cardProps,
+    changelogText: formatChangelogForAlert({ changelog }, perChangelog),
+  });
+  return {
+    container: card,
+    customContent: fitCustomContentToBudget(card, baseContent),
+  };
+}
+
 export async function sendExecutorUpdateAlert(
   exploit: WeaoExploit,
   robloxVersion: string,
@@ -241,12 +326,7 @@ export async function sendExecutorUpdateAlert(
 
   // One fetch for all channels of this alert (cached for 5 min). A missing or
   // failed changelog never blocks the update alert itself.
-  const changelogEntry = await fetchWeaoLatestChangelog(exploit.trackerId);
-  const changelogText = formatChangelogForAlert(changelogEntry);
-  const changelogForContent =
-    typeof changelogEntry?.changelog === "string"
-      ? truncateChangelog(changelogEntry.changelog.trim())
-      : "";
+  const changelogEntry = await fetchWeaoChangelogForVersion(exploit.trackerId, exploit.version);
 
   const nowUnix = Math.floor(Date.now() / 1000);
   const verDisplay = exploit.version?.trim() || "N/A";
@@ -258,8 +338,7 @@ export async function sendExecutorUpdateAlert(
       verDisplay,
       banwaveText,
       nowUnix,
-      changelogText,
-      changelogForContent,
+      changelogEntry,
     });
   }
 }
@@ -273,37 +352,29 @@ async function sendExecutorAlertToChannel(
     verDisplay: string;
     banwaveText: string | null;
     nowUnix: number;
-    changelogText: string | null;
-    changelogForContent: string;
+    changelogEntry: WeaoChangelogEntry | null;
   },
 ) {
   const { channelId, displayName, customContent } = alert;
-  const { robloxVersion, verDisplay, banwaveText, nowUnix, changelogText, changelogForContent } = data;
+  const { robloxVersion, verDisplay, banwaveText, nowUnix, changelogEntry } = data;
 
-  const container = createExecutorUpdateContainer({
+  const { container, customContent: messageContent } = buildExecutorAlertMessage({
     displayName,
     verDisplay,
     robloxVersion,
     banwaveText,
     nowUnix,
     logoUrl: exploit.slug?.logo,
-    changelogText,
+    customContent,
+    changelogEntry,
   });
 
-  // Prepare custom content with placeholder support (same tokens as alerts)
-  const messageContent = interpolateV2Content(customContent, {
-    hash: verDisplay,
-    channel: robloxVersion,
-    version: verDisplay,
-    date: `<t:${nowUnix}:F>`,
-    changelog: changelogForContent,
-  });
-
-  // Send the Components v2 alert to the channel
   try {
     const ch = await client.channels.fetch(channelId);
     if (ch?.isTextBased()) {
-      const sent = await sendV2Message(ch, [container], messageContent);
+      const sent = await sendV2Message(ch, [container], messageContent, {
+        allowedMentions: { parse: [] },
+      });
       if (sent) {
         const guildName = "guild" in ch && ch.guild ? ch.guild.name : "Unknown guild";
         const channelName = "name" in ch ? `#${ch.name}` : channelId;

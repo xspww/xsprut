@@ -79,7 +79,8 @@ function trackAddSub(): SlashCommandSubcommandBuilder {
       o
         .setName("content")
         .setDescription("💬 Custom message for the post — Embed Status / Alert only (optional)")
-        .setRequired(false),
+        .setRequired(false)
+        .setMaxLength(1500),
     )
     .addChannelOption((o) =>
       o
@@ -138,7 +139,8 @@ function trackEditSub(): SlashCommandSubcommandBuilder {
       o
         .setName("content")
         .setDescription("💬 New custom message for the post (optional)")
-        .setRequired(false),
+        .setRequired(false)
+        .setMaxLength(1500),
     )
     .addStringOption((o) =>
       o

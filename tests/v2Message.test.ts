@@ -1,6 +1,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { interpolateV2Content } from "../src/lib/v2Message";
+import {
+  countV2TextChars,
+  fitCustomContentToBudget,
+  interpolateV2Content,
+  V2_TEXT_BUDGET,
+} from "../src/lib/v2Message";
+import { TextDisplayBuilder } from "discord.js";
 
 describe("interpolateV2Content", () => {
   it("replaces {changelog} alongside the existing tokens", () => {
@@ -23,5 +29,32 @@ describe("interpolateV2Content", () => {
   it("returns undefined when interpolation leaves only whitespace", () => {
     assert.equal(interpolateV2Content("  {changelog}  ", {}), undefined);
     assert.equal(interpolateV2Content(null, { changelog: "text" }), undefined);
+  });
+
+  it("interpolates changelog text containing replacement patterns literally", () => {
+    assert.equal(
+      interpolateV2Content("Log: {changelog}", { changelog: "fixed $& and $' and $$" }),
+      "Log: fixed $& and $' and $$",
+    );
+  });
+});
+
+describe("v2 text budget helpers", () => {
+  it("counts TextDisplay content in builders, raw components and arrays", () => {
+    const display = new TextDisplayBuilder().setContent("abcd");
+    const container = { type: 17, components: [{ type: 10, content: "xy" }] };
+    assert.equal(countV2TextChars([display]), 4);
+    assert.equal(countV2TextChars([container]), 2);
+    assert.equal(countV2TextChars([display, container]), 6);
+    assert.equal(countV2TextChars({ type: 10, content: "abc" }), 3);
+  });
+
+  it("fits custom content into the room left by the other components", () => {
+    const existing = [new TextDisplayBuilder().setContent("x".repeat(V2_TEXT_BUDGET - 10))];
+    assert.equal(fitCustomContentToBudget(existing, "abc"), "abc");
+    const fitted = fitCustomContentToBudget(existing, "y".repeat(50));
+    assert.equal(fitted?.length, 10);
+    assert.ok(fitted?.endsWith("…"));
+    assert.equal(fitCustomContentToBudget([new TextDisplayBuilder().setContent("x".repeat(V2_TEXT_BUDGET))], "abc"), undefined);
   });
 });
