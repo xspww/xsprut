@@ -13,17 +13,16 @@ import { checkCooldown } from "../../lib/cooldown";
 import { getVerificationConfig, createInviteVerificationCode, type VerificationConfig } from "../../lib/verifyManager";
 import { ROBLOX_CHANNELS } from "../../lib/constants";
 import { getRobloxVersion } from "../../lib/robloxVersion";
+import { fetchExecutorData } from "../../monitoring/executorStatus";
+import {
+  buildExecutorStatusContainer,
+  filterWindowsExecutors,
+} from "../../lib/executorStatusList";
 
-/**
- * The public prefix commands: `?ver` and `?inv`.
- *
- * Both are only served outside a protected room — the honeypot must punish
- * ANY message, so a prefix command cannot be used to slip through it.
- */
-
-/** Handle `?ver` / `?inv`. Returns once the command has been answered. */
+/** Handle `?ver` / `?status` / `?inv`. Returns once the command has been answered. */
 export async function handlePrefixCommand(message: Message): Promise<void> {
   if (await handleVerCommand(message)) return;
+  if (await handleStatusCommand(message)) return;
   await handleInviteCommand(message);
 }
 
@@ -63,6 +62,29 @@ async function handleVerCommand(message: Message): Promise<boolean> {
     );
   } catch (error) {
     logger.error("[VER] Failed to handle ?ver:", error);
+  }
+  return true;
+}
+
+/** `?status` — list the Windows executors currently tracked by WEAO. */
+export async function handleStatusCommand(message: Message): Promise<boolean> {
+  if (!/^\?status\s*$/i.test(message.content)) return false;
+
+  if (checkCooldown(`status:${message.author.id}`, config.COMMAND_COOLDOWN_MS) > 0) {
+    return true;
+  }
+
+  try {
+    const exploits = await fetchExecutorData();
+    const rows = filterWindowsExecutors(exploits);
+    await message.reply({
+      components: [buildExecutorStatusContainer(rows)],
+      flags: MessageFlags.IsComponentsV2,
+      allowedMentions: { parse: [] },
+    });
+  } catch (error) {
+    logger.error("[STATUS] Failed to handle ?status:", error);
+    await message.reply("❌ Could not fetch executor statuses right now, please try again later");
   }
   return true;
 }

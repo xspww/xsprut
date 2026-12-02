@@ -68,6 +68,7 @@ type ExecutorStatusConfig = {
 export type WeaoExploit = {
   title?: string;
   version?: string;
+  platform?: string;
   // Key used by WEAO's changelog endpoint (/api/status/exploits/changelogs/[trackerId]).
   trackerId?: string;
   updateStatus?: boolean;
