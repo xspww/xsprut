@@ -105,11 +105,7 @@ function logMissingHash(channel: RobloxChannel, data: unknown) {
   logger.warn(
     `No clientVersionUpload for ${channel} (fetch returned ${data === null ? "null/non-200 response" : "a payload without a hash"}) — skipping this check. ` +
       (channel === "ZBeta"
-        ? config.ROBLOX_CHANNEL_TOKEN
-          ? `The ZBeta token was rejected or expired. Replace ROBLOX_CHANNEL_TOKEN. ` +
-            `Updates stay undetected until the channel is reachable again.`
-          : `Set ROBLOX_CHANNEL_TOKEN to allow ZBeta requests. ` +
-            `Updates stay undetected until the channel is reachable again.`
+        ? `ZBeta endpoint is unreachable; automatic detection is paused. Updates stay undetected until it recovers.`
         : `This usually means Roblox is restricting the channel endpoint, so updates there will NOT be detected until it is reachable again.`),
   );
 }
@@ -130,9 +126,7 @@ function notifyUnreachable(channel: RobloxChannel) {
   notifyOperator(
     `${channel} channel unreachable`,
     channel === "ZBeta"
-      ? config.ROBLOX_CHANNEL_TOKEN
-        ? "The ZBeta token was rejected or expired. Replace ROBLOX_CHANNEL_TOKEN."
-        : "Set ROBLOX_CHANNEL_TOKEN to allow ZBeta requests."
+      ? "ZBeta endpoint is unreachable; automatic detection is paused."
       : "The endpoint returned no usable version.",
   );
 }
