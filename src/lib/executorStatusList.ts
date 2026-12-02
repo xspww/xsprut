@@ -50,7 +50,7 @@ function renderContainer(body: string, robloxVersion?: string | null): Container
     container.addSeparatorComponents(new SeparatorBuilder());
   }
   container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(`Roblox Version: \`${version}\``),
+    new TextDisplayBuilder().setContent(`-# Roblox Version: \`${version}\``),
   );
   return container;
 }

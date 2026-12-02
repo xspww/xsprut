@@ -106,7 +106,7 @@ describe("buildExecutorStatusContainer", () => {
     assert.equal(body.includes("Photon"), false);
     assert.equal(texts.find((text) => text.includes("WEAO Executor Status")),
       "## WEAO Executor Status\n-# Windows only.");
-    assert.ok(texts.some((text) => text.includes("Roblox Version: `2.0.0`")));
+    assert.ok(texts.some((text) => text === "-# Roblox Version: `2.0.0`"));
   });
 
   it("renders an empty-state message for no rows", () => {
@@ -114,7 +114,7 @@ describe("buildExecutorStatusContainer", () => {
       buildExecutorStatusContainer([], { robloxVersion: "2.0.0" }).toJSON(),
     );
     assert.ok(texts.some((text) => text.includes("No Windows executors are available.")));
-    assert.ok(texts.some((text) => text.includes("Roblox Version: `2.0.0`")));
+    assert.ok(texts.some((text) => text === "-# Roblox Version: `2.0.0`"));
   });
 
   it("renders N/A when the Roblox version is missing or blank", () => {
@@ -122,7 +122,7 @@ describe("buildExecutorStatusContainer", () => {
       const texts = collectAllTextDisplayContents(
         buildExecutorStatusContainer(filterWindowsExecutors(mixed), { robloxVersion }).toJSON(),
       );
-      assert.ok(texts.some((text) => text.includes("Roblox Version: `N/A`")));
+      assert.ok(texts.some((text) => text === "-# Roblox Version: `N/A`"));
     }
   });
 
@@ -142,7 +142,7 @@ describe("buildExecutorStatusContainer", () => {
     const texts = collectAllTextDisplayContents(rendered);
     assert.equal(texts.find((text) => text.includes("WEAO Executor Status")),
       "## WEAO Executor Status\n-# Windows only.");
-    assert.ok(texts.some((text) => text.includes("Roblox Version: `2.0.0`")));
+    assert.ok(texts.some((text) => text === "-# Roblox Version: `2.0.0`"));
   });
 
   it("stays within 10 top-level components", () => {
