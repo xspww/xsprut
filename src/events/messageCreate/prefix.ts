@@ -75,10 +75,13 @@ export async function handleStatusCommand(message: Message): Promise<boolean> {
   }
 
   try {
-    const exploits = await fetchExecutorData();
+    const [exploits, robloxVersion] = await Promise.all([
+      fetchExecutorData(),
+      getRobloxVersion("LIVE"),
+    ]);
     const rows = filterWindowsExecutors(exploits);
     await message.reply({
-      components: [buildExecutorStatusContainer(rows)],
+      components: [buildExecutorStatusContainer(rows, { robloxVersion })],
       flags: MessageFlags.IsComponentsV2,
       allowedMentions: { parse: [] },
     });

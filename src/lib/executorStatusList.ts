@@ -6,6 +6,7 @@ export type ExecutorStatusRow = {
   version?: string;
   updateStatus?: boolean;
   platform?: string;
+  extype?: string;
 };
 
 const EXCLUDED_TITLES = new Set(["xeno", "solara"]);
@@ -18,7 +19,8 @@ export function filterWindowsExecutors(
       const title = row.title?.trim();
       if (!title) return false;
       if (row.platform?.trim().toLowerCase() !== "windows") return false;
-      return !EXCLUDED_TITLES.has(title.toLowerCase());
+      if (EXCLUDED_TITLES.has(title.toLowerCase())) return false;
+      return row.extype?.trim().toLowerCase() !== "wexternal";
     })
     .sort((a, b) =>
       (a.title ?? "").trim().toLowerCase().localeCompare((b.title ?? "").trim().toLowerCase()),
@@ -36,12 +38,11 @@ function buildBody(rows: readonly ExecutorStatusRow[]): string {
     .join("\n");
 }
 
-function renderContainer(body: string, count: number): ContainerBuilder {
+function renderContainer(body: string, robloxVersion?: string | null): ContainerBuilder {
+  const version = robloxVersion?.trim() || "N/A";
   const container = new ContainerBuilder().setAccentColor(0x808080);
   container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(
-      "## WEAO Executor Status\n-# Windows only. Xeno and Solara are excluded.",
-    ),
+    new TextDisplayBuilder().setContent("## WEAO Executor Status\n-# Windows only."),
   );
   container.addSeparatorComponents(new SeparatorBuilder());
   if (body) {
@@ -49,14 +50,16 @@ function renderContainer(body: string, count: number): ContainerBuilder {
     container.addSeparatorComponents(new SeparatorBuilder());
   }
   container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(`-# ${count} Windows executor${count === 1 ? "" : "s"}`),
+    new TextDisplayBuilder().setContent(`Roblox Version: \`${version}\``),
   );
   return container;
 }
 
 export function buildExecutorStatusContainer(
   rows: readonly ExecutorStatusRow[],
+  options: { robloxVersion?: string | null } = {},
 ): ContainerBuilder {
-  const body = fitCustomContentToBudget(renderContainer("", rows.length), buildBody(rows)) ?? "";
-  return renderContainer(body, rows.length);
+  const body =
+    fitCustomContentToBudget(renderContainer("", options.robloxVersion), buildBody(rows)) ?? "";
+  return renderContainer(body, options.robloxVersion);
 }

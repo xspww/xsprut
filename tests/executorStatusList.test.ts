@@ -32,6 +32,8 @@ const mixed: ExecutorStatusRow[] = [
   { title: "LinuxOnly", version: "8.0", updateStatus: true, platform: "linux" },
   { title: "NoPlatform", version: "7.0", updateStatus: true },
   { title: "   ", version: "6.0", updateStatus: true, platform: "windows" },
+  { title: "Photon", version: "4.0", updateStatus: true, platform: "Windows", extype: "wexternal" },
+  { title: "Matrix Hub", version: "4.1", updateStatus: false, platform: "Windows", extype: " WEXTERNAL " },
 ];
 
 describe("filterWindowsExecutors", () => {
@@ -47,6 +49,22 @@ describe("filterWindowsExecutors", () => {
     const kept = titles(filterWindowsExecutors(mixed));
     assert.equal(kept.some((title) => title?.trim().toLowerCase() === "xeno"), false);
     assert.equal(kept.some((title) => title?.trim().toLowerCase() === "solara"), false);
+  });
+
+  it("drops Windows External executors", () => {
+    const kept = titles(filterWindowsExecutors(mixed));
+    assert.equal(kept.includes("Photon"), false);
+    assert.equal(kept.includes("Matrix Hub"), false);
+  });
+
+  it("matches the wexternal extype case-insensitively after trimming", () => {
+    const rows: ExecutorStatusRow[] = [
+      { title: "Lower", platform: "Windows", extype: "wexternal" },
+      { title: "Padded", platform: "Windows", extype: " WEXTERNAL " },
+      { title: "Mixed", platform: "Windows", extype: "WeXternal" },
+      { title: "Keep", platform: "Windows", extype: "wexecutor" },
+    ];
+    assert.deepEqual(titles(filterWindowsExecutors(rows)), ["Keep"]);
   });
 
   it("sorts kept executors alphabetically", () => {
@@ -71,7 +89,11 @@ describe("filterWindowsExecutors", () => {
 
 describe("buildExecutorStatusContainer", () => {
   it("renders kept executor statuses and no dropped names", () => {
-    const texts = collectAllTextDisplayContents(buildExecutorStatusContainer(filterWindowsExecutors(mixed)).toJSON());
+    const texts = collectAllTextDisplayContents(
+      buildExecutorStatusContainer(filterWindowsExecutors(mixed), {
+        robloxVersion: "2.0.0",
+      }).toJSON(),
+    );
     const body = texts.find((text) => text.includes("`1.5`"));
     assert.ok(body);
     assert.match(body, /Hydrogen/);
@@ -81,15 +103,27 @@ describe("buildExecutorStatusContainer", () => {
     assert.equal(body.includes("xeno"), false);
     assert.equal(body.includes("Solara"), false);
     assert.equal(body.includes("MacOnly"), false);
-    assert.ok(texts.some((text) => text.includes("WEAO Executor Status")));
-    assert.ok(texts.some((text) => text.includes("Windows only")));
-    assert.ok(texts.some((text) => text.includes("3 Windows executors")));
+    assert.equal(body.includes("Photon"), false);
+    assert.equal(texts.find((text) => text.includes("WEAO Executor Status")),
+      "## WEAO Executor Status\n-# Windows only.");
+    assert.ok(texts.some((text) => text.includes("Roblox Version: `2.0.0`")));
   });
 
   it("renders an empty-state message for no rows", () => {
-    const texts = collectAllTextDisplayContents(buildExecutorStatusContainer([]).toJSON());
+    const texts = collectAllTextDisplayContents(
+      buildExecutorStatusContainer([], { robloxVersion: "2.0.0" }).toJSON(),
+    );
     assert.ok(texts.some((text) => text.includes("No Windows executors are available.")));
-    assert.ok(texts.some((text) => text.includes("0 Windows executors")));
+    assert.ok(texts.some((text) => text.includes("Roblox Version: `2.0.0`")));
+  });
+
+  it("renders N/A when the Roblox version is missing or blank", () => {
+    for (const robloxVersion of [undefined, null, "   "]) {
+      const texts = collectAllTextDisplayContents(
+        buildExecutorStatusContainer(filterWindowsExecutors(mixed), { robloxVersion }).toJSON(),
+      );
+      assert.ok(texts.some((text) => text.includes("Roblox Version: `N/A`")));
+    }
   });
 
   it("keeps the rendered text within the v2 budget for a large list", () => {
@@ -99,19 +133,22 @@ describe("buildExecutorStatusContainer", () => {
       updateStatus: i % 2 === 0,
       platform: "Windows",
     }));
-    const container = buildExecutorStatusContainer(filterWindowsExecutors(many));
+    const container = buildExecutorStatusContainer(filterWindowsExecutors(many), {
+      robloxVersion: "2.0.0",
+    });
     const rendered = container.toJSON();
     assert.ok(countV2TextChars(rendered) > 1_000);
     assert.ok(countV2TextChars(rendered) <= V2_TEXT_BUDGET);
     const texts = collectAllTextDisplayContents(rendered);
-    assert.ok(texts.some((text) => text.includes("WEAO Executor Status")));
-    assert.ok(texts.some((text) => text.includes("400 Windows executors")));
+    assert.equal(texts.find((text) => text.includes("WEAO Executor Status")),
+      "## WEAO Executor Status\n-# Windows only.");
+    assert.ok(texts.some((text) => text.includes("Roblox Version: `2.0.0`")));
   });
 
   it("stays within 10 top-level components", () => {
-    const rendered = buildExecutorStatusContainer(
-      filterWindowsExecutors(mixed),
-    ).toJSON() as { components?: unknown[] };
+    const rendered = buildExecutorStatusContainer(filterWindowsExecutors(mixed), {
+      robloxVersion: "2.0.0",
+    }).toJSON() as { components?: unknown[] };
     assert.ok((rendered.components?.length ?? 0) <= 10);
   });
 });
