@@ -154,18 +154,6 @@ const REVERT_COOLDOWN_MS = 30 * 60 * 1000;
 const confirmationTracker = new ConfirmationTracker(CONFIRM_REQUIRED);
 const lastRevertAlertAt = new Map<string, number>();
 
-/** Test hook — clears all in-memory monitoring state. */
-export function __resetMonitoringState() {
-  confirmationTracker.reset();
-  lastRevertAlertAt.clear();
-  missingChannels.clear();
-  lastReachabilityNoticeAt.clear();
-  weaoFallbackActive = false;
-  missStreak.clear();
-  slowUntil.clear();
-  lastNoHashLogAt.clear();
-}
-
 // Returns true when a hash was obtained (detection ran), false when the
 // channel was unreachable and the check was skipped.
 export async function checkChannel(channel: RobloxChannel): Promise<boolean> {
@@ -368,9 +356,7 @@ async function handleLiveUpdate(
 
   await sendUpdate(hash, channel, version);
 
-  if (!versionExists) {
-    addVersion(hash, channel);
-  }
+  addVersion(hash, channel);
 
   // A ZBeta build reaching LIVE means it has been officially released.
   markReleasedIfZBetaDetected(hash);

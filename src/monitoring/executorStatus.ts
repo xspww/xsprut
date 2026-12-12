@@ -69,6 +69,8 @@ export type WeaoExploit = {
   title?: string;
   version?: string;
   platform?: string;
+  // WEAO uses `extype` to classify executors; ?status filters out "wexternal".
+  extype?: string;
   // Key used by WEAO's changelog endpoint (/api/status/exploits/changelogs/[trackerId]).
   trackerId?: string;
   updateStatus?: boolean;
@@ -466,7 +468,6 @@ export async function updateExecutorChatStatusChannels() {
   for (const row of rows) {
     try {
       const ch = await findOrCreateTextChannel(row);
-      if (!ch) continue;
       const nextName = createChannelName(row.displayName);
       if (ch.name !== nextName) {
         await ch.setName(nextName, "Roblox executor status changed");
@@ -1018,7 +1019,6 @@ type BotVoiceConfig = {
   mode: string;
   displayName: string;
   robloxChannel: string;
-  omitPrefix?: number | boolean;
 };
 
 type BotChatConfig = {
@@ -1028,7 +1028,6 @@ type BotChatConfig = {
   mode: string;
   displayName: string;
   robloxChannel: string;
-  omitPrefix?: number | boolean;
 };
 
 /**
@@ -1104,7 +1103,7 @@ async function findOrCreateBotVoiceChannel(cfg: BotVoiceConfig, targetName: stri
 export async function updateBotVoiceChannels() {
   const rows = db
     .prepare(
-      `SELECT guildId, categoryId, voiceChannelId, mode, displayName, robloxChannel, omitPrefix
+      `SELECT guildId, categoryId, voiceChannelId, mode, displayName, robloxChannel
        FROM botVoiceChannels WHERE enabled = 1`,
     )
     .all() as BotVoiceConfig[];
@@ -1125,7 +1124,6 @@ export async function updateBotVoiceChannels() {
       }
 
       const ch = await findOrCreateBotVoiceChannel(row, display);
-      if (!ch) continue;
 
       if (ch.name !== display) {
         await ch.setName(display, "Bot online status update");
@@ -1187,7 +1185,7 @@ async function findOrCreateBotChatChannel(cfg: BotChatConfig, targetName: string
 export async function updateBotChatChannels() {
   const rows = db
     .prepare(
-      `SELECT guildId, categoryId, channelId, mode, displayName, robloxChannel, omitPrefix
+      `SELECT guildId, categoryId, channelId, mode, displayName, robloxChannel
        FROM botChatChannels WHERE enabled = 1`,
     )
     .all() as BotChatConfig[];
@@ -1208,7 +1206,6 @@ export async function updateBotChatChannels() {
       }
 
       const ch = await findOrCreateBotChatChannel(row, display);
-      if (!ch) continue;
 
       if (ch.name !== display) {
         await ch.setName(display, "Roblox version status update");

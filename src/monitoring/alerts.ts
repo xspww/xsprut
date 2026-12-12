@@ -9,7 +9,6 @@ import {
   ContainerBuilder,
   MediaGalleryBuilder,
   MediaGalleryItemBuilder,
-  MessageFlags,
   SeparatorBuilder,
   TextDisplayBuilder,
 } from "discord.js";

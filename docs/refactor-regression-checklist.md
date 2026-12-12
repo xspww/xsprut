@@ -231,8 +231,8 @@ and the button routing was rewritten. Press **everything**.
 
 - [ ] Both CI jobs pass on the pushed commit (`build` on Node 20 and 22,
       `slop-gate`)
-- [ ] The `ai-slop-report` artifact is attached to the `slop-gate` run and says
-      `69 clean, 0 with issues`
+- [ ] The `ai-slop-report` artifact is attached to the `slop-gate` run and
+      reports all scanned files clean and 0 with issues
 - [ ] The bot survives a restart and reconnects the voice and status channels
 - [ ] Only one bot session is online (no duplicate instance left from a
       previous run)
@@ -251,7 +251,7 @@ and the button routing was rewritten. Press **everything**.
 
 ## What this still does not cover
 
-- Multi-guild behaviour (`DISCORD_GUILD_IDS` with several ids)
+- Multi-guild behaviour (`DISCORD_GUILD_ID` with several ids)
 - The WEAO fallback path — it only triggers when `clientsettings.roblox.com`
   is unreachable, which cannot be forced from here
 - Long-run memory behaviour (the discord.js sweepers run on a 10-minute timer)

@@ -27,8 +27,6 @@ export async function execute(message: Message) {
 
     logMessage(message);
 
-    // The protected-room (honeypot) check must take priority over ?ver — the
-    // channel's purpose is to punish ANY message, so ?ver must not bypass it.
     // Served from the DB cache (see src/lib/dbCache.ts) since this runs on
     // EVERY message.
     const isProtected = getProtectedRoom(message.guildId!, message.channelId);

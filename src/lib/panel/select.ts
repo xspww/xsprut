@@ -5,7 +5,6 @@ import {
   type StringSelectMenuInteraction,
 } from "discord.js";
 import { getVerificationConfig, updatePanelMessageId, type VerificationMode } from "../verifyManager";
-import { getProtectedRoom } from "../dbCache";
 import logger from "../logger";
 import { panelImageFilesForPost } from "../panelImage";
 import { buildVerifyPanel, buildProtectPanel, buildVerifyPublicContainer } from "./builders";

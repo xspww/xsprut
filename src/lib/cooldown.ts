@@ -1,5 +1,3 @@
-import config from "./config";
-
 /**
  * In-memory cooldown manager to prevent command spam (rate limiting).
  *

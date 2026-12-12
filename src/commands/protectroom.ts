@@ -12,13 +12,10 @@ import { errorMessage } from "../lib/errorMessage";
 import {
   PROTECT_ACTION_META,
   sendProtectRoomNotice,
-  buildProtectRoomNoticeComponents,
   type ProtectAction,
 } from "../lib/protectRoom";
 import {
   deleteLocalPanelImage,
-  isLocalPanelImageMissing,
-  panelImageFilesForPost,
   persistPanelImageFromUrl,
   resolvePanelImageInput,
 } from "../lib/panelImage";

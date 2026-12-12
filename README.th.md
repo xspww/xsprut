@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/7a14de45-8027-463f-bef6-8e32f8b06c3c
 ## ความต้องการ
 
 - Node.js 20 ขึ้นไป
-- Discord bot ที่มี token, application ID และ server ID
+- Discord bot ที่มี token และ application ID. server ID เป็นตัวเลือกที่ช่วยให้ลงทะเบียนคำสั่งได้เร็วขึ้น
 - Windows, macOS หรือ Linux
 
 ## การตั้งค่า
@@ -55,7 +55,7 @@ cp .env.example .env
 | --- | --- | --- |
 | `DISCORD_BOT_TOKEN` | ใช่ | token สำหรับ login ของ bot |
 | `DISCORD_CLIENT_ID` | ใช่ | Application ID จาก Discord Developer Portal |
-| `DISCORD_GUILD_ID` | ใช่ | ID ของเซิร์ฟเวอร์เป้าหมาย ใช้ comma-separated list สำหรับหลายเซิร์ฟเวอร์ |
+| `DISCORD_GUILD_ID` | ไม่ | ID ของเซิร์ฟเวอร์เป้าหมาย ใช้ comma-separated list สำหรับหลายเซิร์ฟเวอร์ |
 | `ALLOWED_USER_IDS` | ไม่ | จำกัดคำสั่งให้เฉพาะ user ID กลุ่มนี้ ถ้าว่างจะอนุญาตทุกคนที่มี Administrator |
 | `ERROR_WEBHOOK_URL` | ไม่ | webhook ที่รับการแจ้งเตือนเมื่อเกิด crash |
 | `COMMAND_COOLDOWN_MS` | ไม่ | cooldown คำสั่งต่อผู้ใช้เป็น ms `0` คือปิด |

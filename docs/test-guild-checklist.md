@@ -15,7 +15,7 @@ npm run register-commands
 npm start          # or restart under PM2 / start-bot.bat
 ```
 
-- [ ] Startup logs show `Loaded 12 commands: …` with no errors
+- [ ] Startup logs show `Loaded 13 commands: …` with no errors
 - [ ] Log shows `Logged into Discord bot!` and the bot appears online
 - [ ] **Startup with a missing token fails fast** — temporarily clear
       `DISCORD_BOT_TOKEN` in `.env`, start, confirm the process exits with

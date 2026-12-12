@@ -42,7 +42,7 @@ export async function editProtectRoom(interaction: ChatInputCommandInteraction) 
 
   const nextImage = wantsClear
     ? null
-    : await resolveNextBanner(interaction, row.imageUrl);
+    : await resolveNextBanner(interaction);
   if (nextImage === undefined) return;
 
   const oldImage = row.imageUrl;
@@ -73,7 +73,6 @@ export async function editProtectRoom(interaction: ChatInputCommandInteraction) 
  */
 async function resolveNextBanner(
   interaction: ChatInputCommandInteraction,
-  current: string | null,
 ): Promise<string | null | undefined> {
   const imageUrlOption = interaction.options.getString("banner_url");
   const attachment = interaction.options.getAttachment("banner");

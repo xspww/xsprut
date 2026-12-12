@@ -161,7 +161,6 @@ type BotVoiceRow = {
   mode: string;
   displayName: string;
   robloxChannel: string;
-  omitPrefix?: number | boolean;
 };
 type ExecAlertRow = { channelId: string; executorName: string; displayName: string };
 type JoinAlertRow = { channelId: string; customMessage: string };
@@ -236,7 +235,7 @@ function addRobloxAlertsSection(embed: EmbedBuilder, guildId: string) {
 function addBotVoiceSection(embed: EmbedBuilder, guildId: string) {
   const botVoiceTracker = db
     .prepare(
-      `SELECT categoryId, voiceChannelId, mode, displayName, robloxChannel, omitPrefix FROM botVoiceChannels
+      `SELECT categoryId, voiceChannelId, mode, displayName, robloxChannel FROM botVoiceChannels
        WHERE guildId = ? AND enabled = 1`,
     )
     .get(guildId) as BotVoiceRow | undefined;

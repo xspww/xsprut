@@ -34,7 +34,6 @@ function parseNonNegativeInt(raw: string | undefined, fallback: number): number 
 const config = {
   DISCORD_BOT_TOKEN,
   DISCORD_CLIENT_ID,
-  DISCORD_GUILD_ID,
   DISCORD_GUILD_IDS,
   // "Don't change unless you know what you're doing" — so a sane default is
   // better than a hard requirement. Kept overridable for staging/proxy setups.

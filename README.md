@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/7a14de45-8027-463f-bef6-8e32f8b06c3c
 ## Requirements
 
 - Node.js 20 or newer
-- A Discord bot with a token, application ID, and server ID
+- A Discord bot with a token and application ID. A server ID is optional and only speeds up command registration.
 - Windows, macOS, or Linux
 
 ## Setup
@@ -55,7 +55,7 @@ cp .env.example .env
 | --- | --- | --- |
 | `DISCORD_BOT_TOKEN` | Yes | Bot login token |
 | `DISCORD_CLIENT_ID` | Yes | Application ID from the Discord Developer Portal |
-| `DISCORD_GUILD_ID` | Yes | Target server ID. Use a comma-separated list for multiple servers |
+| `DISCORD_GUILD_ID` | No | Target server ID. Use a comma-separated list for multiple servers |
 | `ALLOWED_USER_IDS` | No | Restrict commands to these user IDs. Empty allows everyone with Administrator |
 | `ERROR_WEBHOOK_URL` | No | Webhook that receives crash notifications |
 | `COMMAND_COOLDOWN_MS` | No | Per-user command cooldown in ms. `0` disables |

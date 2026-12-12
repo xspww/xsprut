@@ -1,19 +1,11 @@
 import {
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
   ChatInputCommandInteraction,
-  ContainerBuilder,
-  MediaGalleryBuilder,
-  MediaGalleryItemBuilder,
   MessageFlags,
   PermissionFlagsBits,
-  SeparatorBuilder,
   SlashCommandBuilder,
   TextChannel,
   type APIRole,
   type Role,
-  TextDisplayBuilder,
 } from "discord.js";
 import {
   getVerificationConfig,
@@ -26,7 +18,6 @@ import {
 import { errorMessage } from "../lib/errorMessage";
 import {
   deleteLocalPanelImage,
-  panelImageDisplayUrl,
   panelImageFilesForPost,
   persistPanelImageFromUrl,
   resolvePanelImageInput,
