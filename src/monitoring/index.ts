@@ -98,14 +98,12 @@ const lastNoHashLogAt = new Map<string, number>();
 const NO_HASH_LOG_INTERVAL_MS = 10 * 60 * 1000;
 
 function logMissingHash(channel: RobloxChannel, data: unknown) {
+  if (channel === "ZBeta") return;
   const now = Date.now();
   if (now - (lastNoHashLogAt.get(channel) ?? 0) < NO_HASH_LOG_INTERVAL_MS) return;
   lastNoHashLogAt.set(channel, now);
   logger.warn(
-    `No clientVersionUpload for ${channel} (fetch returned ${data === null ? "null/non-200 response" : "a payload without a hash"}) — skipping this check. ` +
-      (channel === "ZBeta"
-        ? `ZBeta endpoint is unreachable; automatic detection is paused. Updates stay undetected until it recovers.`
-        : `This usually means Roblox is restricting the channel endpoint, so updates there will NOT be detected until it is reachable again.`),
+    `No clientVersionUpload for ${channel} (fetch returned ${data === null ? "null/non-200 response" : "a payload without a hash"}). Skipping this check. This usually means Roblox is restricting the channel endpoint, so updates there will NOT be detected until it is reachable again.`,
   );
 }
 
@@ -119,15 +117,11 @@ const lastReachabilityNoticeAt = new Map<RobloxChannel, number>();
 const REACHABILITY_NOTICE_COOLDOWN_MS = 10 * 60 * 1000;
 
 function notifyUnreachable(channel: RobloxChannel) {
+  if (channel === "ZBeta") return;
   const now = Date.now();
   if (now - (lastReachabilityNoticeAt.get(channel) ?? 0) < REACHABILITY_NOTICE_COOLDOWN_MS) return;
   lastReachabilityNoticeAt.set(channel, now);
-  notifyOperator(
-    `${channel} channel unreachable`,
-    channel === "ZBeta"
-      ? "ZBeta endpoint is unreachable; automatic detection is paused."
-      : "The endpoint returned no usable version.",
-  );
+  notifyOperator(`${channel} channel unreachable`, "The endpoint returned no usable version.");
 }
 
 // ─── False-revert guards ─────────────────────────────────────────────────────
@@ -177,7 +171,9 @@ export async function checkChannel(channel: RobloxChannel): Promise<boolean> {
   // again (existing logic below will alert for any unseen hash right away).
   if (missingChannels.delete(channel)) {
     logger.info(`${channel} channel is reachable again — resuming detection.`);
-    notifyOperator(`${channel} channel reachable again`, `The ${channel} endpoint is returning versions again.`);
+    if (channel !== "ZBeta") {
+      notifyOperator(`${channel} channel reachable again`, `The ${channel} endpoint is returning versions again.`);
+    }
   }
 
   const currentState = getChannelState(channel);
