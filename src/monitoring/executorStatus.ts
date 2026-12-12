@@ -76,6 +76,7 @@ export type WeaoExploit = {
   updateStatus?: boolean;
   updatedDate?: string;
   websitelink?: string;
+  // Roblox version hash WEAO reports for this exploit (the build it targets).
   rbxversion?: string;
   // WEAO nests the long-form description under `slug.fullDescription`
   slug?: {
@@ -176,6 +177,18 @@ export async function fetchExecutorData(): Promise<WeaoExploit[]> {
 async function fetchRobloxLiveVersion(): Promise<string> {
   const hash = await getRobloxVersion("LIVE");
   return hash || "N/A";
+}
+
+/**
+ * Roblox version to show on an executor update alert: the build WEAO
+ * reports for that exploit (`rbxversion`) when it has one, otherwise the
+ * current LIVE hash. Mirrors the embed status card (`buildEmbedStatusContainer`).
+ */
+export function resolveExecutorRobloxVersion(
+  exploit: Pick<WeaoExploit, "rbxversion">,
+  liveVersion: string,
+): string {
+  return exploit.rbxversion?.trim() || liveVersion?.trim() || "N/A";
 }
 
 // ─── Executor Update Alert ─────────────────────────────────────────────────
@@ -334,10 +347,11 @@ export async function sendExecutorUpdateAlert(
   const nowUnix = Math.floor(Date.now() / 1000);
   const verDisplay = exploit.version?.trim() || "N/A";
   const banwaveText = formatLastBanwave(exploit.detectionReason);
+  const resolvedRobloxVersion = resolveExecutorRobloxVersion(exploit, robloxVersion);
 
   for (const alert of alertChannels) {
     await sendExecutorAlertToChannel(alert, exploit, {
-      robloxVersion,
+      robloxVersion: resolvedRobloxVersion,
       verDisplay,
       banwaveText,
       nowUnix,

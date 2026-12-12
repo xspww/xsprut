@@ -3,9 +3,43 @@ import assert from "node:assert/strict";
 import {
   createExecutorUpdateContainer,
   formatLastBanwave,
+  resolveExecutorRobloxVersion,
 } from "../src/monitoring/executorStatus";
 
 const YEAR = new Date().getFullYear();
+
+describe("resolveExecutorRobloxVersion", () => {
+  it("prefers the Roblox version WEAO reports for the exploit over LIVE", () => {
+    assert.equal(
+      resolveExecutorRobloxVersion({ rbxversion: "version-aaa111" }, "version-live999"),
+      "version-aaa111",
+    );
+  });
+
+  it("trims whitespace from the exploit's Roblox version", () => {
+    assert.equal(
+      resolveExecutorRobloxVersion({ rbxversion: "  version-aaa111 " }, "version-live999"),
+      "version-aaa111",
+    );
+  });
+
+  it("falls back to the LIVE version when the exploit has none", () => {
+    assert.equal(
+      resolveExecutorRobloxVersion({ rbxversion: undefined }, "version-live999"),
+      "version-live999",
+    );
+    assert.equal(
+      resolveExecutorRobloxVersion({ rbxversion: "   " }, "version-live999"),
+      "version-live999",
+    );
+    assert.equal(resolveExecutorRobloxVersion({}, "version-live999"), "version-live999");
+  });
+
+  it("falls back to N/A when neither source has a version", () => {
+    assert.equal(resolveExecutorRobloxVersion({}, ""), "N/A");
+    assert.equal(resolveExecutorRobloxVersion({ rbxversion: " " }, "  "), "N/A");
+  });
+});
 
 describe("formatLastBanwave", () => {
   it("returns null when there is no banwave mention", () => {

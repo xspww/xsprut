@@ -13,6 +13,7 @@ import {
   createExecutorUpdateContainer,
   fetchExecutorData,
   formatLastBanwave,
+  resolveExecutorRobloxVersion,
   sendExecutorUpdateAlert,
   WeaoExploit,
 } from "../monitoring/executorStatus";
@@ -183,7 +184,7 @@ async function testExecutorAlert(interaction: ChatInputCommandInteraction) {
   const container = createExecutorUpdateContainer({
     displayName: workingSample.title,
     verDisplay,
-    robloxVersion,
+    robloxVersion: resolveExecutorRobloxVersion(workingSample, robloxVersion),
     banwaveText: formatLastBanwave(workingSample.detectionReason),
     nowUnix,
     logoUrl: workingSample.slug?.logo,
