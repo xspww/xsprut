@@ -150,8 +150,14 @@ export function formatLastBanwave(detectionReason?: string): string | null {
 // Timeout for the WEAO exploit list — the same budget every other outbound
 // call gets (see lib/robloxVersion.ts and lib/weaoVersions.ts).
 const WEAO_FETCH_TIMEOUT_MS = 8_000;
+const EXECUTOR_DATA_CACHE_TTL_MS = 30_000;
+
+let executorDataCache: { at: number; data: WeaoExploit[] } | null = null;
 
 export async function fetchExecutorData(): Promise<WeaoExploit[]> {
+  if (executorDataCache && Date.now() - executorDataCache.at < EXECUTOR_DATA_CACHE_TTL_MS) {
+    return executorDataCache.data;
+  }
   // Throws on total failure (after all attempts) so the monitoring tick aborts
   // instead of processing an empty exploit list (which would false-flag every
   // tracked executor as PATCHED). The monitoring loop logs the thrown error.
@@ -171,6 +177,7 @@ export async function fetchExecutorData(): Promise<WeaoExploit[]> {
   // Publish the rbxversion snapshot for LIVE fallback (Tier-1, no extra
   // request — see lib/weaoVersions.ts).
   setWeaoRbxversionSnapshot(data.map((e) => e.rbxversion));
+  executorDataCache = { at: Date.now(), data };
   return data;
 }
 

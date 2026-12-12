@@ -130,6 +130,11 @@ async function replyOrFollowUp(
 
 /** Autocomplete dispatch. */
 export async function handleAutocomplete(interaction: AutocompleteInteraction): Promise<void> {
+  const allowed = config.ALLOWED_USER_IDS;
+  if (allowed.length > 0 && !allowed.includes(interaction.user.id)) {
+    await interaction.respond([]);
+    return;
+  }
   const command = client.commands.get(interaction.commandName);
   if (!command) return;
   try {

@@ -162,12 +162,11 @@ async function checkInviteAllowed(
     return "❌ The bot lacks the `Create Instant Invite` permission in this channel";
   }
 
-  if (verification?.verificationMode !== "code") return null;
+  if (!verification) return null;
 
-  // In Code mode only members who already passed verification (or
-  // admins/the owner) may mint an invite + code. Otherwise an
-  // unverified member could generate a code for themselves and bypass
-  // the gate entirely.
+  // Only members who already passed verification (or admins/the owner)
+  // may mint an invite. Otherwise an unverified member could generate
+  // an invite/code for themselves and bypass the gate entirely.
   // Fetch instead of trusting the cache: a stale member object could
   // still list the verified role after staff removed it.
   const member =
@@ -180,7 +179,9 @@ async function checkInviteAllowed(
 
   return canInvite
     ? null
-    : "❌ Only verified members can create an invite and verification code";
+    : verification.verificationMode === "code"
+      ? "❌ Only verified members can create an invite and verification code"
+      : "❌ Only verified members can create an invite";
 }
 
 /**

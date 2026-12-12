@@ -25,6 +25,10 @@ export const data = new SlashCommandBuilder()
   );
 
 export async function execute(interaction: ChatInputCommandInteraction) {
+  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+    return interaction.reply({ content: "❌ Administrator permission required", flags: MessageFlags.Ephemeral });
+  }
+
   const channel = interaction.options.getString("roblox_channel") || "LIVE";
   // Cached (30s) + WEAO fallback for LIVE — previously a direct fetch with
   // neither, so every /ver hit Roblox and LIVE outages always errored.

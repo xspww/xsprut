@@ -15,6 +15,10 @@ import { handleBotChat } from "./executorStatus/botChat";
 export { data };
 
 export async function autocomplete(interaction: AutocompleteInteraction) {
+  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+    await interaction.respond([]);
+    return;
+  }
   try {
     const focusedValue = interaction.options.getFocused().toLowerCase();
     const exploits = await fetchExecutorData();

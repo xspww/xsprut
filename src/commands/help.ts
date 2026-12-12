@@ -170,6 +170,10 @@ function shortDesc(desc: string, max = 72): string {
 }
 
 export async function execute(interaction: ChatInputCommandInteraction) {
+  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+    return interaction.reply({ content: "❌ Administrator permission required", flags: MessageFlags.Ephemeral });
+  }
+
   try {
     const descMap = buildDescriptionMap();
 

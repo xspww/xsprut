@@ -4,9 +4,29 @@ import {
   countV2TextChars,
   fitCustomContentToBudget,
   interpolateV2Content,
+  sendV2Message,
   V2_TEXT_BUDGET,
 } from "../src/lib/v2Message";
-import { TextDisplayBuilder } from "discord.js";
+import { TextDisplayBuilder, type TextBasedChannel } from "discord.js";
+
+describe("sendV2Message allowedMentions", () => {
+  const channel = {
+    isSendable: () => true,
+    send: async (payload: unknown) => payload,
+  } as unknown as TextBasedChannel;
+
+  it("defaults to no mentions", async () => {
+    const payload = (await sendV2Message(channel, [])) as { allowedMentions?: unknown };
+    assert.deepEqual(payload.allowedMentions, { parse: [] });
+  });
+
+  it("passes through an explicit allowedMentions", async () => {
+    const payload = (await sendV2Message(channel, [], undefined, {
+      allowedMentions: { users: ["1"] },
+    })) as { allowedMentions?: unknown };
+    assert.deepEqual(payload.allowedMentions, { users: ["1"] });
+  });
+});
 
 describe("interpolateV2Content", () => {
   it("replaces {changelog} alongside the existing tokens", () => {

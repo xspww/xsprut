@@ -113,7 +113,7 @@ export async function sendV2Message(
   const payload: MessageCreateOptions = {
     components,
     flags: MessageFlags.IsComponentsV2,
-    ...(options?.allowedMentions ? { allowedMentions: options.allowedMentions } : {}),
+    allowedMentions: options?.allowedMentions ?? { parse: [] },
     ...(options?.files ? { files: options.files } : {}),
   };
 

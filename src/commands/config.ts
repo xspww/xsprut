@@ -20,6 +20,10 @@ export const data = new SlashCommandBuilder()
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 
 export async function execute(interaction: ChatInputCommandInteraction) {
+  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+    return interaction.reply({ content: "❌ Administrator permission required", flags: MessageFlags.Ephemeral });
+  }
+
   if (!interaction.guildId) {
     return interaction.reply({
       content: "❌ This command can only be used in a server",

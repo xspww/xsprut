@@ -267,6 +267,10 @@ export async function statusProtectRoom(interaction: ChatInputCommandInteraction
 }
 
 export async function execute(interaction: ChatInputCommandInteraction) {
+  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+    return interaction.reply({ content: "❌ Administrator permission required", flags: MessageFlags.Ephemeral });
+  }
+
   const sub = interaction.options.getSubcommand(true);
 
   if (sub === "setup") {
