@@ -3,8 +3,12 @@ import assert from "node:assert/strict";
 import {
   CAPTCHA_MAX_ATTEMPTS,
   CAPTCHA_TTL_MS,
+  INVITE_CODE_ATTEMPT_WINDOW_MS,
+  INVITE_CODE_MAX_ATTEMPTS,
   INVITE_CODE_TTL_MS,
+  VERIFY_START_COOLDOWN_MS,
   createCaptchaSession,
+  registerInviteCodeAttempt,
   validateCaptchaSession,
   generateInviteCode,
   normalizeInviteCode,
@@ -55,6 +59,24 @@ describe("captcha sessions", () => {
     const code = createCaptchaSession("user-expired");
     const future = Date.now() + CAPTCHA_TTL_MS + 1;
     assert.equal(validateCaptchaSession("user-expired", code, future), "expired");
+  });
+
+  it("returns the existing code and keeps attempts on a second start", () => {
+    const now = Date.now();
+    const code = createCaptchaSession("user-retry", now);
+    const wrong = code === "0000" ? "1111" : "0000";
+
+    assert.equal(validateCaptchaSession("user-retry", wrong, now), "wrong");
+    assert.equal(createCaptchaSession("user-retry", now + 1_000), code);
+    assert.equal(validateCaptchaSession("user-retry", wrong, now + 1_000), "wrong");
+    assert.equal(validateCaptchaSession("user-retry", wrong, now + 2_000), "locked");
+  });
+
+  it("creates a fresh code after the previous session expired", () => {
+    const now = Date.now();
+    createCaptchaSession("user-retry-expired", now);
+    const fresh = createCaptchaSession("user-retry-expired", now + CAPTCHA_TTL_MS + 1);
+    assert.equal(validateCaptchaSession("user-retry-expired", fresh, now + CAPTCHA_TTL_MS + 1), "correct");
   });
 
   it("rejects an expired session even with the right code", () => {
@@ -183,6 +205,28 @@ describe("invite verification codes", () => {
 
     deleteInviteCodesForGuild("g-delete");
     assert.equal(validateInviteCode("g-delete", code).status, "not_found");
+  });
+});
+
+describe("invite code attempt throttle", () => {
+  it("exports the verify start cooldown", () => {
+    assert.equal(VERIFY_START_COOLDOWN_MS, 10_000);
+  });
+
+  it("throttles after the max attempts and resets after the window", () => {
+    const now = 2_000_000;
+    for (let i = 0; i < INVITE_CODE_MAX_ATTEMPTS; i++) {
+      assert.equal(registerInviteCodeAttempt("user-throttle", now), false);
+    }
+    assert.equal(registerInviteCodeAttempt("user-throttle", now), true);
+    assert.equal(registerInviteCodeAttempt("user-throttle", now + INVITE_CODE_ATTEMPT_WINDOW_MS - 1), true);
+    assert.equal(registerInviteCodeAttempt("user-throttle", now + INVITE_CODE_ATTEMPT_WINDOW_MS), false);
+  });
+
+  it("tracks users independently", () => {
+    const now = 3_000_000;
+    assert.equal(registerInviteCodeAttempt("user-a", now), false);
+    assert.equal(registerInviteCodeAttempt("user-b", now), false);
   });
 });
 

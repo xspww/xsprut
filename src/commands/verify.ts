@@ -23,6 +23,7 @@ import {
   resolvePanelImageInput,
 } from "../lib/panelImage";
 import { buildVerifyPublicContainer } from "../lib/panel";
+import { verifiedRoleRejection } from "../lib/roleSafety";
 
 export const data = new SlashCommandBuilder()
   .setName("verify")
@@ -104,6 +105,10 @@ export const data = new SlashCommandBuilder()
   );
 
 export async function execute(interaction: ChatInputCommandInteraction) {
+  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+    return interaction.reply({ content: "❌ Administrator permission required", flags: MessageFlags.Ephemeral });
+  }
+
   switch (interaction.options.getSubcommand()) {
     case "setup":
       return verifySetup(interaction);
@@ -141,6 +146,23 @@ async function verifySetup(interaction: ChatInputCommandInteraction) {
 
   const verifiedRole = interaction.options.getRole("verified_role", true);
   const unverifiedRole = interaction.options.getRole("unverified_role");
+
+  const roleRejection = verifiedRoleRejection(
+    {
+      id: verifiedRole.id,
+      guildId: interaction.guildId,
+      managed: "managed" in verifiedRole ? verifiedRole.managed : undefined,
+      permissions:
+        typeof verifiedRole.permissions === "string"
+          ? verifiedRole.permissions
+          : verifiedRole.permissions.bitfield,
+      position: "position" in verifiedRole ? verifiedRole.position : undefined,
+    },
+    interaction.guild?.members.me?.roles.highest.position,
+  );
+  if (roleRejection) {
+    return interaction.editReply(`❌ ${roleRejection}`);
+  }
 
   saveVerificationConfig({
     guildId: interaction.guildId,

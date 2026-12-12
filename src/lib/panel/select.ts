@@ -9,6 +9,7 @@ import logger from "../logger";
 import { panelImageFilesForPost } from "../panelImage";
 import { buildVerifyPanel, buildProtectPanel, buildVerifyPublicContainer } from "./builders";
 import { deny, isAdmin, panelChannel } from "./shared";
+import { verifiedRoleRejection } from "../roleSafety";
 
 /** The select menus of the panel: string, role and channel pickers. */
 
@@ -73,6 +74,26 @@ async function applyVerifiedRole(
   if (!cfg) {
     await interaction.reply({ content: "❌ ยังไม่ได้ตั้งค่า", flags: MessageFlags.Ephemeral });
     return;
+  }
+  const role =
+    ("roles" in interaction ? interaction.roles.first() : undefined) ??
+    (interaction.guild ? await interaction.guild.roles.fetch(roleId).catch(() => null) : undefined);
+  if (role) {
+    const rejection = verifiedRoleRejection(
+      {
+        id: role.id,
+        guildId,
+        managed: role.managed,
+        permissions:
+          typeof role.permissions === "string" ? role.permissions : role.permissions.bitfield,
+        position: role.position,
+      },
+      interaction.guild?.members.me?.roles.highest.position,
+    );
+    if (rejection) {
+      await interaction.reply({ content: `❌ ${rejection}`, flags: MessageFlags.Ephemeral });
+      return;
+    }
   }
   const { saveVerificationConfig } = await import("../verifyManager.js");
   saveVerificationConfig({

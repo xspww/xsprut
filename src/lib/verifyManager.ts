@@ -16,6 +16,23 @@ export const CAPTCHA_TTL_MS = 3 * 60 * 1000; // 3 minutes
 // TTL window are brute-forceable. After this many wrong guesses the session is
 // destroyed and the user must request a fresh code.
 export const CAPTCHA_MAX_ATTEMPTS = 3;
+export const VERIFY_START_COOLDOWN_MS = 10_000;
+export const INVITE_CODE_MAX_ATTEMPTS = 20;
+export const INVITE_CODE_ATTEMPT_WINDOW_MS = 5 * 60_000;
+
+const inviteCodeAttempts = new Map<string, { count: number; resetAt: number }>();
+
+/** Returns true when this attempt puts the user over the invite code limit. */
+export function registerInviteCodeAttempt(userId: string, now: number = Date.now()): boolean {
+  const entry = inviteCodeAttempts.get(userId);
+  if (!entry || now >= entry.resetAt) {
+    inviteCodeAttempts.set(userId, { count: 1, resetAt: now + INVITE_CODE_ATTEMPT_WINDOW_MS });
+    return false;
+  }
+  if (entry.count >= INVITE_CODE_MAX_ATTEMPTS) return true;
+  entry.count += 1;
+  return false;
+}
 
 export type CaptchaResult =
   | "correct"
@@ -36,13 +53,15 @@ setInterval(() => {
   }
 }, 60_000).unref();
 
-export function createCaptchaSession(userId: string): string {
+export function createCaptchaSession(userId: string, now: number = Date.now()): string {
+  const existing = captchaSessions.get(userId);
+  if (existing && now <= existing.expiresAt) return existing.code;
   // Use a cryptographically secure RNG so the 4-digit code is truly random
   // (Math.random is a predictable PRNG).
   const code = String(randomInt(0, 10000)).padStart(4, "0");
   captchaSessions.set(userId, {
     code,
-    expiresAt: Date.now() + CAPTCHA_TTL_MS,
+    expiresAt: now + CAPTCHA_TTL_MS,
     attempts: 0,
   });
   return code;
@@ -285,6 +304,10 @@ export function deleteInviteCodesForGuild(guildId: string): void {
 // Expired rows are also purged on every create, but a timer keeps an idle
 // database from retaining stale codes forever.
 setInterval(() => {
+  const now = Date.now();
+  for (const [userId, entry] of inviteCodeAttempts) {
+    if (now >= entry.resetAt) inviteCodeAttempts.delete(userId);
+  }
   try {
     purgeExpiredInviteCodes();
   } catch {

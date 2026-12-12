@@ -18,14 +18,18 @@ import {
 import logger from "../../lib/logger";
 import { renderCaptchaImage } from "../../lib/captchaImage";
 import {
+  VERIFY_START_COOLDOWN_MS,
   consumeInviteCode,
   createCaptchaSession,
   getVerificationConfig,
+  registerInviteCodeAttempt,
   releaseInviteCode,
   validateCaptchaSession,
   validateInviteCode,
   type VerificationConfig,
 } from "../../lib/verifyManager";
+import { verifiedRoleRejection } from "../../lib/roleSafety";
+import { checkCooldown, formatCooldown } from "../../lib/cooldown";
 
 /**
  * The verification flow: the "Verify" button, the captcha modal and the
@@ -57,6 +61,23 @@ async function grantVerifiedRole(
   userId: string,
   cfg: VerificationConfig,
 ): Promise<void> {
+  const cachedRole = guild.roles.cache.get(cfg.verifiedRoleId);
+  if (cachedRole) {
+    const rejection = verifiedRoleRejection(
+      {
+        id: cachedRole.id,
+        guildId: guild.id,
+        managed: cachedRole.managed,
+        permissions: cachedRole.permissions.bitfield,
+        position: cachedRole.position,
+      },
+      guild.members.me?.roles.highest.position,
+    );
+    if (rejection) {
+      logger.error(`Refusing unsafe verified role ${cfg.verifiedRoleId} in guild ${guild.id}: ${rejection}`);
+      throw new Error(rejection);
+    }
+  }
   const member = await guild.members.fetch(userId);
   await member.roles.add(cfg.verifiedRoleId, "Verification passed");
   if (cfg.unverifiedRoleId) {
@@ -86,6 +107,17 @@ async function handleVerifyStart(interaction: ButtonInteraction): Promise<unknow
     if (!cfg) {
       return interaction.reply({
         content: "❌ Verification is not set up in this server",
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    const remaining = checkCooldown(
+      `verify-start:${guildId}:${user.id}`,
+      VERIFY_START_COOLDOWN_MS,
+    );
+    if (remaining > 0) {
+      return interaction.reply({
+        content: `⏳ Please wait ${formatCooldown(remaining)} and try again`,
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -236,6 +268,13 @@ async function handleInviteCodeModal(interaction: ModalSubmitInteraction): Promi
 
   const cfg = await requireVerificationMode(interaction, guildId, "code");
   if (!cfg) return undefined;
+
+  if (registerInviteCodeAttempt(user.id)) {
+    return interaction.reply({
+      content: "❌ Too many attempts, please wait a few minutes and try again",
+      flags: MessageFlags.Ephemeral,
+    });
+  }
 
   const inputCode = interaction.fields.getTextInputValue("invite_code_input").trim();
   const validation = validateInviteCode(guildId, inputCode);
