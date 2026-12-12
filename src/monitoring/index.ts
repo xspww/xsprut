@@ -170,8 +170,8 @@ export async function checkChannel(channel: RobloxChannel): Promise<boolean> {
   // One-shot recovery notice when a previously blind channel becomes readable
   // again (existing logic below will alert for any unseen hash right away).
   if (missingChannels.delete(channel)) {
-    logger.info(`${channel} channel is reachable again — resuming detection.`);
     if (channel !== "ZBeta") {
+      logger.info(`${channel} channel is reachable again — resuming detection.`);
       notifyOperator(`${channel} channel reachable again`, `The ${channel} endpoint is returning versions again.`);
     }
   }
@@ -398,7 +398,7 @@ export async function startMonitoring() {
           if (streak >= SLOW_AFTER_MISSES) {
             slowUntil.set(channel, Date.now() + SLOW_POLL_MS);
             // Transition-only log (streak keeps growing on later slow ticks).
-            if (streak === SLOW_AFTER_MISSES) {
+            if (channel !== "ZBeta" && streak === SLOW_AFTER_MISSES) {
               logger.warn(
                 `${channel} still unreachable after ${streak} checks — slowing to one check per minute until it recovers.`,
               );
