@@ -28,7 +28,6 @@ import {
   validateInviteCode,
   type VerificationConfig,
 } from "../../lib/verifyManager";
-import { verifiedRoleRejection } from "../../lib/roleSafety";
 import { checkCooldown, formatCooldown } from "../../lib/cooldown";
 
 /**
@@ -61,23 +60,6 @@ async function grantVerifiedRole(
   userId: string,
   cfg: VerificationConfig,
 ): Promise<void> {
-  const cachedRole = guild.roles.cache.get(cfg.verifiedRoleId);
-  if (cachedRole) {
-    const rejection = verifiedRoleRejection(
-      {
-        id: cachedRole.id,
-        guildId: guild.id,
-        managed: cachedRole.managed,
-        permissions: cachedRole.permissions.bitfield,
-        position: cachedRole.position,
-      },
-      guild.members.me?.roles.highest.position,
-    );
-    if (rejection) {
-      logger.error(`Refusing unsafe verified role ${cfg.verifiedRoleId} in guild ${guild.id}: ${rejection}`);
-      throw new Error(rejection);
-    }
-  }
   const member = await guild.members.fetch(userId);
   await member.roles.add(cfg.verifiedRoleId, "Verification passed");
   if (cfg.unverifiedRoleId) {
