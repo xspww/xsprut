@@ -8,7 +8,6 @@ import {
 } from "../lib/dbCache";
 import { ROBLOX_CHANNELS, RobloxChannel } from "../lib/constants";
 import logger from "../lib/logger";
-import config from "../lib/config";
 import { notifyOperator } from "../lib/errorReporter";
 import { fetchRobloxPrimary } from "../lib/robloxVersion";
 import {
