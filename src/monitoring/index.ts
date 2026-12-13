@@ -160,7 +160,7 @@ async function checkChannel(channel: RobloxChannel): Promise<boolean> {
   const resolved = await resolveHash(channel, data);
   if (!resolved) {
     // Keep blind-skip failures visible: without this, a locked-down channel is
-    // polled every 10s and silently ignored forever (see logMissingHash below).
+    // polled every 10s and silently ignored forever (see logMissingHash above).
     logMissingHash(channel, data);
     if (!missingChannels.has(channel)) notifyUnreachable(channel);
     missingChannels.add(channel);

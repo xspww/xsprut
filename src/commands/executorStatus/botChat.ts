@@ -2,7 +2,7 @@ import { ChatInputCommandInteraction, MessageFlags } from "discord.js";
 import db from "../../lib/db";
 import logger from "../../lib/logger";
 import { updateBotChatChannels } from "../../monitoring/executorStatus";
-import { categoryIdOf, unknownChoice } from "./shared";
+import { categoryIdOf, replyError, unknownChoice } from "./shared";
 
 /** `/ex chat` — the text channel the bot renames with the Roblox version. */
 
@@ -39,11 +39,10 @@ async function botChatAdd(interaction: ChatInputCommandInteraction) {
   const category = interaction.options.getChannel("category");
 
   if (!existingChannel && !category) {
-    return interaction.reply({
-      content:
-        "❌ Please specify either **channel** (an existing text channel) or **category** (for the bot to create a new channel)",
-      flags: MessageFlags.Ephemeral,
-    });
+    return replyError(
+      interaction,
+      "❌ Please specify either **channel** (an existing text channel) or **category** (for the bot to create a new channel)",
+    );
   }
 
   const categoryId = existingChannel ? categoryIdOf(existingChannel) : category!.id;

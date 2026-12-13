@@ -36,8 +36,8 @@ export async function fetchRobloxPrimary(
 
 // Short cache for user-facing commands (/ver, ?ver) so a burst of checks
 // doesn't hammer Roblox. Positive results live 30s, misses only 10s so
-// recovery after an outage is still fast. (The 60s monitoring ticks bypass
-// the cache with useCache:false — they run rarely enough already.)
+// recovery after an outage is still fast. (The monitor bypasses this cache
+// entirely: it calls fetchRobloxPrimary directly on every 10s tick.)
 const versionCache = new Map<string, { at: number; data: RobloxVersionDetails | null }>();
 const POSITIVE_TTL_MS = 30_000;
 const NEGATIVE_TTL_MS = 10_000;

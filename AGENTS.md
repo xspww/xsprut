@@ -1,6 +1,6 @@
 # xsprut Project — Agent Notes
 
-Discord bot (`robloxupdatetracker`) that tracks Roblox client updates and executor releases. TypeScript (`commonjs`), discord.js v14, Node >=20. SQLite (`better-sqlite3`, WAL mode, embedded migrations in `src/lib/db.ts`).
+Discord bot (`robloxupdatetracker`) that tracks Roblox client updates and executor releases. TypeScript (`commonjs`), discord.js v14, Node >=20. SQLite (`better-sqlite3`, WAL mode, schema in `src/lib/dbSchema.ts`, embedded migrations in `src/lib/dbMigrations.ts`).
 
 ## Quick setup / verification
 
@@ -23,7 +23,9 @@ npm start             # node dist/index.js (requires .env + DISCORD_BOT_TOKEN + 
 - `src/index.ts` — startup only. `assertConfig()` is called here, not on import (so tests don't explode). Has retry/backoff `loginWithRetry()` (fails fast on `TokenInvalid` / `4004` / `DisallowedIntents`). Graceful shutdown (`SIGINT`/`SIGTERM`) destroys the client with a 1.5s timeout.
 - `src/lib/client.ts` — discord.js client with custom sweepers. Key: `messages` and `invites` swept at 10 min (`interval: 600, lifetime: 600`); `guildMembers` is NOT swept (protect-room relies on cached `message.member`). `MessageContent` privileged intent must be enabled in the Discord Developer Portal for `?ver` to work.
 - `src/lib/config.ts` — reads `.env` with `dotenv` (quiet). `DB_PATH` or `NODE_TEST_CONTEXT` switches DB to `:memory:` for tests.
-- `src/lib/db.ts` — SQLite file `data.db` (default), `:memory:` for tests. Embedded migrations (ALTER TABLE / index creation / column additions / data migrations) run on every open. Do not delete them. Statement-cache monkey-patches `db.prepare()` for hot paths.
+- `src/lib/db.ts` — SQLite file `data.db` (default), `:memory:` for tests. Fresh schema lives in `src/lib/dbSchema.ts`; embedded migrations (ALTER TABLE / index creation / column additions / data migrations) live in `src/lib/dbMigrations.ts` and run on every open. Do not delete them. Statement-cache monkey-patches `db.prepare()` for hot paths.
+- `src/lib/guards.ts` — shared slash-command entry guards (`requireAdmin` / `requireGuild`, the latter with a `requireChannel` option). Panel handlers keep their own `isAdmin`/`deny` in `src/lib/panel/shared.ts`.
+- `src/monitoring/executorStatus.ts` — executor-status monitor barrel (re-exports) plus the main polling loop (`updateExecutorStatusChannels`, `startExecutorStatusMonitoring`). Implementations live in `src/monitoring/executorStatus/` (`weao.ts` exploit data, `alerts.ts` update cards, `namedChannels.ts` renamed text channels, `embedStatus.ts` status cards + scheduler).
 - `src/commands/index.ts` — loads all `.ts` files from `src/commands/` except `index.ts` and `protectroomEdit.ts`. Command = `{ data, execute?, cooldownMs?, autocomplete? }`. Sub-directories are skipped (the name does not end in `.ts`/`.js`), so a command may keep its handlers in a folder next to it — `src/commands/executorStatus/` holds the `/ex` command's `data.ts`, `track.ts`, `botChat.ts` and `shared.ts`.
 - `src/events/index.ts` — loads every `.ts` file from `src/events/` except `index.ts`. Same rule: sub-directories are skipped, so `src/events/messageCreate/` holds the message handler's `state.ts`, `prefix.ts` and `protect.ts`, and `src/events/interactionCreate/` holds the interaction handler's `command.ts`, `panel.ts` and `verify.ts`.
 - `src/lib/panel.ts` — the server configuration panel. The implementation lives in `src/lib/panel/` (`builders.ts`, `button.ts`, `select.ts`, `modal.ts`, `shared.ts`); `src/lib/panel.ts` stays the public entry point so the existing imports keep working.
@@ -44,7 +46,7 @@ npm start             # node dist/index.js (requires .env + DISCORD_BOT_TOKEN + 
 - Prefix commands (`?ver`, `?inv`) never work inside protected rooms (protection takes priority).
 - `?inv` requires `Create Instant Invite` bot permission; in **Code** verification mode it creates a single-use invite + one cryptographically random `XXXX-XXX-XXXX` code (stored as SHA-256 hash). The plaintext code is visible in the reply for 30 seconds — run `?inv` where only trusted members can read.
 - Captcha session TTL = 3 min (`CAPTCHA_MAX_ATTEMPTS` = 3). Invite code TTL = 30 min (`INVITE_CODE_LENGTH` = 11, `INVITE_CODE_ALPHABET` excludes ambiguous `0/O`, `1/I`).
-- DB migrations include historical cleanups (`DROP TABLE IF EXISTS musicPanels`, `lockdowns`). Don't remove those.
+- DB migrations include historical cleanups (`DROP TABLE IF EXISTS musicPanels`, `lockdowns`, `botVoiceChannels`, `executorStatusChannels` in `src/lib/dbMigrations.ts`). Don't remove those.
 - `start-bot.bat` and `register-commands.bat` set `PATH` to `C:\Program Files\nodejs`.
 - CI (`.github/workflows/build.yml`) runs `npm ci`, `npm run build`, `npm run typecheck`, `npm test` on Node 20 and 22, `fail-fast: false`. A second job (`slop-gate`) runs the AI SLOP Detector over the TypeScript sources — see below.
 
@@ -60,6 +62,7 @@ slop-detector scan . --js --config .slopconfig.yaml --ci-mode hard --ci-report
 - `.slopconfig.yaml` holds the ignore list. **A config file replaces the built-in ignore list instead of extending it**, so the defaults are repeated in that file on purpose — drop one and `dist/` or `tests/` come back into the scan.
 - `patterns.disabled` and `god_function.domain_overrides` only reach the Python pattern registry. The JS/TS analyzer hardcodes its thresholds (50 lines / complexity 10 / nesting depth 4), so a god function has to be split in the code — it cannot be waived from the config.
 - The detector's `review` / `pulse` / `sweep` commands read only the Python file results, so they return empty for this repo. The `scan` command and `--ci-mode` gate do work.
+- With `--ci-report` the printed summary can look clean while the gate still fails: hard mode also fails on incomplete scan coverage, and the text report does not print the gate reason. Judge by the detector's own exit code captured directly (not through a shell pipeline, which can mask it), and inspect `scan_coverage` in a `--json` scan when it fails. Measured locally: exit 0, verdict `pass`, coverage `complete`, 77 files clean.
 - The CI job pins `ai-slop-detector` to an exact version. A new release can change the score, so bumping the pin is a deliberate step: change it, run the scan locally, and check the number before letting CI enforce it. The gate report is uploaded as the `ai-slop-report` artifact.
 
 ## Cloud deploy (bot-hosting.net)
@@ -78,7 +81,7 @@ slop-detector scan . --js --config .slopconfig.yaml --ci-mode hard --ci-report
 
 ## What to trust
 
-- Executable truth: `.env.example`, `package.json` scripts, `tsconfig.json`, `docs/test-guild-checklist.md`, `.github/workflows/build.yml`, embedded DB migrations in `src/lib/db.ts`. Docs (`README.md`) agree with these; if they conflict, trust the executable/config source.
+- Executable truth: `.env.example`, `package.json` scripts, `tsconfig.json`, `docs/test-guild-checklist.md`, `.github/workflows/build.yml`, DB schema + embedded migrations in `src/lib/dbSchema.ts` / `src/lib/dbMigrations.ts`. Docs (`README.md`) agree with these; if they conflict, trust the executable/config source.
 
 
 # Git Auto Commit Policy
