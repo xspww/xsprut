@@ -27,7 +27,10 @@ import { textInputRow, type ProtectedRoomRow } from "./shared";
 
 /** Separator + "Powered by" footer that closes a panel page. */
 function addPanelFooter(container: ContainerBuilder) {
-  addPanelFooter(container);
+  container.addSeparatorComponents(new SeparatorBuilder());
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent("-# Powered by xspww"),
+  );
 }
 
 /** The Back (+ optional Refresh) button row most panel pages end with. */
