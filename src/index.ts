@@ -6,6 +6,7 @@ import { errorCode } from "./lib/errorMessage";
 import { loadCommands } from "./commands";
 import { loadEvents } from "./events";
 import { stopBotStatusRotation } from "./lib/presenceManager";
+import { delay } from "./lib/http";
 
 // ─── Global crash safety net ────────────────────────────────────────────────
 // A long-running bot on a flaky network must not die from a single unhandled
@@ -63,10 +64,6 @@ function shutdown() {
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 /**
  * Login with retry + backoff. The host network can be unreliable (DNS
  * ENOTFOUND for discord.com), so a transient login failure must not crash the
@@ -87,7 +84,7 @@ async function loginWithRetry() {
       }
       const delayMs = Math.min(60_000, 5_000 * Math.pow(2, Math.min(attempt - 1, 4)));
       logger.error(`Login failed (attempt ${attempt}), retrying in ${delayMs / 1000}s:`, error);
-      await sleep(delayMs);
+      await delay(delayMs);
     }
   }
 }

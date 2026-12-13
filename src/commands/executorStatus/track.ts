@@ -8,7 +8,12 @@ import {
   updateExecutorStatusChannels,
 } from "../../monitoring/executorStatus";
 import { EMBED_REFRESH_INTERVAL_DEFAULT_MS, formatIntervalMs } from "../../lib/constants";
-import { unknownChoice, validateInterval, type OptionChannel } from "./shared";
+import {
+  replyError,
+  resolveIntervalOption,
+  unknownChoice,
+  type OptionChannel,
+} from "./shared";
 
 /** `/ex track` — Executor status and update tracking. */
 
@@ -43,22 +48,22 @@ export async function handleTrack(interaction: ChatInputCommandInteraction, sub:
 // ─── /ex track add ─────────────────────────────────────────────────────────
 
 async function trackAdd(interaction: ChatInputCommandInteraction) {
-  const display = interaction.options.getString("display", true);
+  const trackerType = interaction.options.getString("display", true);
   // Use the executor name (from WEAO) directly as the display name — no display_name input needed
   const executorName = interaction.options.getString("executor", true);
   const channel = interaction.options.getChannel("channel", false);
   const category = interaction.options.getChannel("category", false);
 
-  if (display === "alert") {
+  if (trackerType === "alert") {
     return addAlertTracker(interaction, executorName, channel);
   }
-  if (display === "embed") {
+  if (trackerType === "embed") {
     return addEmbedTracker(interaction, executorName, channel);
   }
-  if (display === "chat") {
+  if (trackerType === "chat") {
     return addChatStatusTracker(interaction, executorName, category);
   }
-  return unknownChoice(interaction, "tracker type", display);
+  return unknownChoice(interaction, "tracker type", trackerType);
 }
 
 async function addAlertTracker(
@@ -67,10 +72,7 @@ async function addAlertTracker(
   channel: OptionChannel | null,
 ) {
   if (!channel) {
-    return interaction.reply({
-      content: "❌ Please specify a **channel** (text channel) for alerts",
-      flags: MessageFlags.Ephemeral,
-    });
+    return replyError(interaction, "❌ Please specify a **channel** (text channel) for alerts");
   }
 
   const alertContent = interaction.options.getString("content") ?? "";
@@ -93,22 +95,18 @@ async function addEmbedTracker(
   channel: OptionChannel | null,
 ) {
   if (!channel) {
-    return interaction.reply({
-      content: "❌ Please specify a **channel** (text channel) for Embed Status",
-      flags: MessageFlags.Ephemeral,
-    });
+    return replyError(interaction, "❌ Please specify a **channel** (text channel) for Embed Status");
   }
   const customContent = interaction.options.getString("content") ?? "";
 
-  const intervalRaw = interaction.options.getString("interval");
-  let intervalMs = EMBED_REFRESH_INTERVAL_DEFAULT_MS;
-  if (intervalRaw) {
-    const parsed = validateInterval(intervalRaw);
-    if (!parsed.ok) {
-      return interaction.reply({ content: parsed.content, flags: MessageFlags.Ephemeral });
-    }
-    intervalMs = parsed.ms;
-  }
+  const intervalOption = await resolveIntervalOption(
+    interaction,
+    interaction.options.getString("interval"),
+    EMBED_REFRESH_INTERVAL_DEFAULT_MS,
+    true,
+  );
+  if (!intervalOption.ok) return;
+  const intervalMs = intervalOption.intervalMs ?? EMBED_REFRESH_INTERVAL_DEFAULT_MS;
 
   db.prepare(
     `INSERT INTO executorEmbedStatusChannels (guildId, channelId, executorName, displayName, customContent, intervalMs, enabled, updatedAt)
@@ -130,10 +128,7 @@ async function addChatStatusTracker(
   category: OptionChannel | null,
 ) {
   if (!category) {
-    return interaction.reply({
-      content: "❌ Please specify a **category** for the bot to create a channel in",
-      flags: MessageFlags.Ephemeral,
-    });
+    return replyError(interaction, "❌ Please specify a **category** for the bot to create a channel in");
   }
 
   db.prepare(
@@ -157,20 +152,42 @@ async function addChatStatusTracker(
 // ─── /ex track remove ──────────────────────────────────────────────────────
 
 async function trackRemove(interaction: ChatInputCommandInteraction) {
-  const display = interaction.options.getString("display", true);
+  const trackerType = interaction.options.getString("display", true);
   const executorName = interaction.options.getString("executor", true);
   const channel = interaction.options.getChannel("channel", false);
 
-  if (display === "embed") {
+  if (trackerType === "embed") {
     return removeEmbedTracker(interaction, executorName, channel);
   }
-  if (display === "alert") {
+  if (trackerType === "alert") {
     return removeAlertTracker(interaction, executorName, channel);
   }
-  if (display === "chat") {
+  if (trackerType === "chat") {
     return removeChatStatusTracker(interaction, executorName);
   }
-  return unknownChoice(interaction, "tracker type", display);
+  return unknownChoice(interaction, "tracker type", trackerType);
+}
+
+/**
+ * Delete one executor's tracker rows from `table`, optionally restricted to
+ * one channel. Executor names match case-insensitively.
+ */
+function deleteExecutorTrackerRows(
+  table: string,
+  guildId: string | null,
+  executorName: string,
+  channelId: string | null,
+) {
+  const normalizedName = executorName.toLowerCase();
+  return channelId
+    ? db
+        .prepare(
+          `DELETE FROM ${table} WHERE guildId = ? AND channelId = ? AND LOWER(executorName) = ?`,
+        )
+        .run(guildId, channelId, normalizedName)
+    : db
+        .prepare(`DELETE FROM ${table} WHERE guildId = ? AND LOWER(executorName) = ?`)
+        .run(guildId, normalizedName);
 }
 
 async function removeEmbedTracker(
@@ -194,13 +211,12 @@ async function removeEmbedTracker(
     }
   }
 
-  const result = channel
-    ? db
-        .prepare(`DELETE FROM executorEmbedStatusChannels WHERE guildId = ? AND channelId = ? AND LOWER(executorName) = ?`)
-        .run(interaction.guildId, channel.id, executorName.toLowerCase())
-    : db
-        .prepare(`DELETE FROM executorEmbedStatusChannels WHERE guildId = ? AND LOWER(executorName) = ?`)
-        .run(interaction.guildId, executorName.toLowerCase());
+  const result = deleteExecutorTrackerRows(
+    "executorEmbedStatusChannels",
+    interaction.guildId,
+    executorName,
+    channel?.id ?? null,
+  );
 
   return interaction.reply({
     content: result.changes
@@ -215,13 +231,12 @@ async function removeAlertTracker(
   executorName: string,
   channel: OptionChannel | null,
 ) {
-  const result = channel
-    ? db
-        .prepare(`DELETE FROM executorAlerts WHERE guildId = ? AND channelId = ? AND LOWER(executorName) = ?`)
-        .run(interaction.guildId, channel.id, executorName.toLowerCase())
-    : db
-        .prepare(`DELETE FROM executorAlerts WHERE guildId = ? AND LOWER(executorName) = ?`)
-        .run(interaction.guildId, executorName.toLowerCase());
+  const result = deleteExecutorTrackerRows(
+    "executorAlerts",
+    interaction.guildId,
+    executorName,
+    channel?.id ?? null,
+  );
   invalidateExecutorAlerts();
 
   return interaction.reply({
@@ -269,29 +284,21 @@ async function trackEdit(interaction: ChatInputCommandInteraction) {
   const newIntervalRaw = interaction.options.getString("interval");
 
   if (newContent === null && newIntervalRaw === null) {
-    return interaction.reply({
-      content: "❌ Please specify at least one thing to edit (**content** or **interval**)",
-      flags: MessageFlags.Ephemeral,
-    });
+    return replyError(
+      interaction,
+      "❌ Please specify at least one thing to edit (**content** or **interval**)",
+    );
   }
 
-  let newIntervalMs: number | null = null;
-  if (newIntervalRaw !== null) {
-    const parsed = validateInterval(newIntervalRaw);
-    if (!parsed.ok) {
-      return interaction.reply({ content: parsed.content, flags: MessageFlags.Ephemeral });
-    }
-    newIntervalMs = parsed.ms;
-  }
+  const intervalOption = await resolveIntervalOption(interaction, newIntervalRaw, null);
+  if (!intervalOption.ok) return;
+  const newIntervalMs = intervalOption.intervalMs;
 
   const embedUpdated = updateEmbedTracker(interaction, executorName, newContent, newIntervalMs);
   const alertUpdated = updateAlertTracker(interaction, executorName, newContent);
 
   if (!embedUpdated && !alertUpdated) {
-    return interaction.reply({
-      content: `❌ No configuration found for **${executorName}**`,
-      flags: MessageFlags.Ephemeral,
-    });
+    return replyError(interaction, `❌ No configuration found for **${executorName}**`);
   }
 
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -379,7 +386,7 @@ function buildTrackerList(
 
   if (alerts.length > 0) {
     lines.push("**📢 Alert Messages:**");
-    lines.push(...alerts.map((r) => `• **${r.displayName}** (\`${r.executorName}\`) → <#${r.channelId}>`));
+    lines.push(...alerts.map((alert) => `• **${alert.displayName}** (\`${alert.executorName}\`) → <#${alert.channelId}>`));
   }
   if (embeds.length > 0) {
     if (lines.length > 0) lines.push("");
@@ -396,17 +403,17 @@ function buildTrackerList(
 }
 
 function embedTrackerLines(embeds: EmbedListRow[]): string[] {
-  return embeds.map((r) => {
-    const interval = formatIntervalMs(r.intervalMs || EMBED_REFRESH_INTERVAL_DEFAULT_MS);
-    return `• **${r.displayName}** (\`${r.executorName}\`) → <#${r.channelId}> (\`${interval}\`)`;
+  return embeds.map((embed) => {
+    const interval = formatIntervalMs(embed.intervalMs || EMBED_REFRESH_INTERVAL_DEFAULT_MS);
+    return `• **${embed.displayName}** (\`${embed.executorName}\`) → <#${embed.channelId}> (\`${interval}\`)`;
   });
 }
 
 function chatTrackerLines(chat: ChatListRow[]): string[] {
   return chat.map(
-    (r) =>
-      `• **${r.displayName}** (\`${r.executorName}\`) → ${
-        r.channelId ? `<#${r.channelId}>` : `Category: \`${r.categoryId}\``
+    (tracker) =>
+      `• **${tracker.displayName}** (\`${tracker.executorName}\`) → ${
+        tracker.channelId ? `<#${tracker.channelId}>` : `Category: \`${tracker.categoryId}\``
       }`,
   );
 }

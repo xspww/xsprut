@@ -83,3 +83,31 @@ export function unknownChoice(
     flags: MessageFlags.Ephemeral,
   });
 }
+
+/** Reply with an ephemeral error message. */
+export function replyError(interaction: ChatInputCommandInteraction, content: string) {
+  return interaction.reply({ content, flags: MessageFlags.Ephemeral });
+}
+
+/**
+ * Resolve an optional `interval` option to milliseconds.
+ *
+ * Absent (null — or empty when `treatEmptyAsAbsent`) yields `fallbackMs`;
+ * an invalid value replies with the validation error and yields `{ ok: false }`.
+ */
+export async function resolveIntervalOption(
+  interaction: ChatInputCommandInteraction,
+  raw: string | null,
+  fallbackMs: number | null,
+  treatEmptyAsAbsent: boolean = false,
+): Promise<{ ok: true; intervalMs: number | null } | { ok: false }> {
+  if (raw === null || (treatEmptyAsAbsent && raw === "")) {
+    return { ok: true, intervalMs: fallbackMs };
+  }
+  const parsed = validateInterval(raw);
+  if (!parsed.ok) {
+    await replyError(interaction, parsed.content);
+    return { ok: false };
+  }
+  return { ok: true, intervalMs: parsed.ms };
+}

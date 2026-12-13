@@ -48,66 +48,66 @@ async function cleanupStaleChannels(guild: Guild, guildId: string) {
     const fetchedChannels = await guild.channels.fetch();
     const isGone = (channelId: string) => !fetchedChannels.has(channelId);
 
-    cleanAlertChannels(guildId, isGone);
-    cleanChatStatusChannels(guildId, isGone);
-    cleanEmbedStatusChannels(guildId, isGone);
-    cleanJoinAlertChannel(guildId, isGone);
+    // Delete the alert rows whose channel is gone (and refresh the cache).
+    cleanStaleChannelRows(guildId, isGone, {
+      table: "alerts",
+      selectColumns: "channelId",
+      actionSql: `DELETE FROM alerts WHERE guildId = ? AND channelId = ?`,
+      actionParams: (row) => [row.channelId],
+      afterCleanup: invalidateAlerts,
+    });
+    // Detach the executor text-status rows whose channel is gone.
+    cleanStaleChannelRows(guildId, isGone, {
+      table: "executorChatStatusChannels",
+      selectColumns: "executorName, channelId",
+      actionSql: `UPDATE executorChatStatusChannels SET channelId = NULL WHERE guildId = ? AND executorName = ?`,
+      actionParams: (row) => [row.executorName],
+    });
+    // Delete the executor embed-status rows whose channel is gone.
+    cleanStaleChannelRows(guildId, isGone, {
+      table: "executorEmbedStatusChannels",
+      selectColumns: "executorName, channelId",
+      actionSql: `DELETE FROM executorEmbedStatusChannels WHERE guildId = ? AND executorName = ?`,
+      actionParams: (row) => [row.executorName],
+    });
+    // Delete the join-alert row whose channel is gone.
+    cleanStaleChannelRows(guildId, isGone, {
+      table: "memberJoinAlerts",
+      selectColumns: "channelId",
+      actionSql: `DELETE FROM memberJoinAlerts WHERE guildId = ?`,
+      actionParams: () => [],
+    });
   } catch (e) {
     logger.error("Failed to auto-clean stale channels in /config:", e);
   }
 }
 
-/** Delete the alert rows whose channel is gone. */
-function cleanAlertChannels(guildId: string, isGone: (channelId: string) => boolean) {
+/**
+ * Run `actionSql` (guild id first, then `actionParams(row)`) for every row
+ * of `table` in this guild whose channel no longer exists, then run the
+ * optional `afterCleanup` hook (used to invalidate the alerts cache).
+ */
+function cleanStaleChannelRows(
+  guildId: string,
+  isGone: (channelId: string) => boolean,
+  options: {
+    table: string;
+    selectColumns: string;
+    actionSql: string;
+    actionParams: (row: Record<string, unknown>) => unknown[];
+    afterCleanup?: () => void;
+  },
+) {
   const rows = db
-    .prepare(`SELECT channelId FROM alerts WHERE guildId = ?`)
-    .all(guildId) as { channelId: string }[];
+    .prepare(`SELECT ${options.selectColumns} FROM ${options.table} WHERE guildId = ?`)
+    .all(guildId) as Record<string, unknown>[];
   for (const row of rows) {
-    if (isGone(row.channelId)) {
-      db.prepare(`DELETE FROM alerts WHERE guildId = ? AND channelId = ?`).run(guildId, row.channelId);
+    const channelId = row.channelId as string | null;
+    if (channelId && isGone(channelId)) {
+      db.prepare(options.actionSql).run(guildId, ...options.actionParams(row));
     }
   }
-  invalidateAlerts();
-}
-
-/** Detach the executor text-status rows whose channel is gone. */
-function cleanChatStatusChannels(guildId: string, isGone: (channelId: string) => boolean) {
-  const rows = db
-    .prepare(`SELECT executorName, channelId FROM executorChatStatusChannels WHERE guildId = ?`)
-    .all(guildId) as { executorName: string; channelId: string | null }[];
-  for (const row of rows) {
-    if (row.channelId && isGone(row.channelId)) {
-      db.prepare(
-        `UPDATE executorChatStatusChannels SET channelId = NULL WHERE guildId = ? AND executorName = ?`,
-      ).run(guildId, row.executorName);
-    }
-  }
-}
-
-/** Delete the executor embed-status rows whose channel is gone. */
-function cleanEmbedStatusChannels(guildId: string, isGone: (channelId: string) => boolean) {
-  const rows = db
-    .prepare(`SELECT executorName, channelId FROM executorEmbedStatusChannels WHERE guildId = ?`)
-    .all(guildId) as { executorName: string; channelId: string | null }[];
-  for (const row of rows) {
-    if (row.channelId && isGone(row.channelId)) {
-      db.prepare(
-        `DELETE FROM executorEmbedStatusChannels WHERE guildId = ? AND executorName = ?`,
-      ).run(guildId, row.executorName);
-    }
-  }
-}
-
-/** Delete the join-alert row whose channel is gone. */
-function cleanJoinAlertChannel(guildId: string, isGone: (channelId: string) => boolean) {
-  const rows = db
-    .prepare(`SELECT channelId FROM memberJoinAlerts WHERE guildId = ?`)
-    .all(guildId) as { channelId: string | null }[];
-  for (const row of rows) {
-    if (row.channelId && isGone(row.channelId)) {
-      db.prepare(`DELETE FROM memberJoinAlerts WHERE guildId = ?`).run(guildId);
-    }
-  }
+  options.afterCleanup?.();
 }
 
 // ─── Row shapes ────────────────────────────────────────────────────────────
@@ -149,11 +149,11 @@ function buildSettingsEmbed(guildId: string): EmbedBuilder {
 
 /** Current Roblox versions, read from the cache — no API call. */
 function addVersionSection(embed: EmbedBuilder) {
-  const versionLines = (["LIVE", "ZBeta"] as const).map((ch) => {
-    const st = getChannelState(ch);
-    if (!st) return `• **${ch}:** _Never detected_`;
-    const numeric = st.version ? ` (${st.version})` : "";
-    return `• **${ch}:** \`${st.currentVersion}\`${numeric}`;
+  const versionLines = (["LIVE", "ZBeta"] as const).map((robloxChannel) => {
+    const state = getChannelState(robloxChannel);
+    if (!state) return `• **${robloxChannel}:** _Never detected_`;
+    const numericVersion = state.version ? ` (${state.version})` : "";
+    return `• **${robloxChannel}:** \`${state.currentVersion}\`${numericVersion}`;
   });
 
   embed.addFields({
@@ -172,18 +172,18 @@ function addRobloxAlertsSection(embed: EmbedBuilder, guildId: string) {
     )
     .all(guildId) as RobloxAlertRow[];
 
-  const liveAlerts = robloxAlerts.filter((a) => a.robloxChannel === "LIVE");
-  const zbetaAlerts = robloxAlerts.filter((a) => a.robloxChannel === "ZBeta");
+  const liveAlerts = robloxAlerts.filter((alert) => alert.robloxChannel === "LIVE");
+  const zbetaAlerts = robloxAlerts.filter((alert) => alert.robloxChannel === "ZBeta");
   const robloxLines: string[] = [];
 
   if (liveAlerts.length > 0) {
     robloxLines.push("**LIVE:**");
-    robloxLines.push(...liveAlerts.map((a) => `• <#${a.channelId}>${a.customContent.trim() ? ` — \`${a.customContent}\`` : ""}`));
+    robloxLines.push(...liveAlerts.map((alert) => `• <#${alert.channelId}>${alert.customContent.trim() ? ` — \`${alert.customContent}\`` : ""}`));
   }
   if (zbetaAlerts.length > 0) {
     if (robloxLines.length > 0) robloxLines.push("");
     robloxLines.push("**ZBeta:**");
-    robloxLines.push(...zbetaAlerts.map((a) => `• <#${a.channelId}>${a.customContent.trim() ? ` — \`${a.customContent}\`` : ""}`));
+    robloxLines.push(...zbetaAlerts.map((alert) => `• <#${alert.channelId}>${alert.customContent.trim() ? ` — \`${alert.customContent}\`` : ""}`));
   }
 
   embed.addFields({
@@ -215,8 +215,8 @@ function addExecutorTrackerSections(embed: EmbedBuilder, guildId: string) {
       chatTrackers.length > 0
         ? chatTrackers
             .map(
-              (e) =>
-                `• **${e.displayName}** (\`${e.executorName}\`) → ${e.channelId ? `<#${e.channelId}>` : `Category \`${e.categoryId}\``}`,
+              (tracker) =>
+                `• **${tracker.displayName}** (\`${tracker.executorName}\`) → ${tracker.channelId ? `<#${tracker.channelId}>` : `Category \`${tracker.categoryId}\``}`,
             )
             .join("\n")
         : "_Not configured_",
@@ -228,9 +228,9 @@ function addExecutorTrackerSections(embed: EmbedBuilder, guildId: string) {
     value:
       embedTrackers.length > 0
         ? embedTrackers
-            .map((e) => {
-              const interval = formatIntervalMs(e.intervalMs || EMBED_REFRESH_INTERVAL_DEFAULT_MS);
-              return `• **${e.displayName}** (\`${e.executorName}\`) → <#${e.channelId}> (\`${interval}\`)`;
+            .map((tracker) => {
+              const interval = formatIntervalMs(tracker.intervalMs || EMBED_REFRESH_INTERVAL_DEFAULT_MS);
+              return `• **${tracker.displayName}** (\`${tracker.executorName}\`) → <#${tracker.channelId}> (\`${interval}\`)`;
             })
             .join("\n")
         : "_Not configured_",
@@ -265,7 +265,7 @@ function addExecutorAlertSection(embed: EmbedBuilder, guildId: string) {
     name: "📢 Executor Update Alerts",
     value:
       execAlerts.length > 0
-        ? execAlerts.map((a) => `• **${a.displayName}** (\`${a.executorName}\`) → <#${a.channelId}>`).join("\n")
+        ? execAlerts.map((alert) => `• **${alert.displayName}** (\`${alert.executorName}\`) → <#${alert.channelId}>`).join("\n")
         : "_Not configured_",
     inline: false,
   });

@@ -189,7 +189,7 @@ async function applyPunishment(
   protectedRoom: ProtectedRoomRow,
   scopeKey: string,
 ): Promise<boolean> {
-  let actionTaken = "skipped";
+  let actionTaken: string;
   try {
     if (protectedRoom.actionType === "timeout") {
       await member.timeout(

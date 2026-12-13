@@ -17,6 +17,7 @@ import {
 } from "../lib/weaoVersions";
 import { sendUpdate, sendPreUpdate, sendRevert } from "./alerts";
 import { ConfirmationTracker } from "./confirmation";
+import { delay } from "../lib/http";
 
 function addVersion(hash: string, channel: string) {
   db.prepare(
@@ -413,6 +414,6 @@ export async function startMonitoring() {
 
   while (monitoring) {
     await check();
-    await new Promise((resolve) => setTimeout(resolve, BASE_POLL_MS));
+    await delay(BASE_POLL_MS);
   }
 }

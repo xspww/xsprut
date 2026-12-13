@@ -12,7 +12,8 @@ class RetryableHttpError extends Error {
   readonly isHttpRetry = true;
 }
 
-function delay(ms: number) {
+/** Wait `ms` milliseconds. Shared by retry backoffs and poll loops. */
+export function delay(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
