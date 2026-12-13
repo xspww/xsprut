@@ -15,19 +15,21 @@ import { TTLCache } from "./cache";
 
 // ─── protectedRooms ────────────────────────────────────────────────────────
 // Hot path: checked on EVERY message (src/events/messageCreate.ts).
-// NOTE: imageUrl is deliberately NOT cached — the hot path never needs the
-// banner (only punish flow does, and it reads the column directly).
+// imageUrl rides along because the panel reads the banner through this row
+// (banner line, notice repost, banner modal); it is one extra TEXT column on
+// a 5s per-room cache entry.
 export type ProtectedRoomRow = {
   actionType: string;
   timeoutDuration: number;
   actionCount: number;
   noticeMessageId: string | null;
+  imageUrl: string | null;
 };
 
 const protectedRoomsCache = new TTLCache<string, ProtectedRoomRow | null>(5_000);
 
 const stmtGetProtectedRoom = db.prepare(
-  `SELECT actionType, timeoutDuration, actionCount, noticeMessageId
+  `SELECT actionType, timeoutDuration, actionCount, noticeMessageId, imageUrl
    FROM protectedRooms WHERE guildId = ? AND channelId = ?`,
 );
 
