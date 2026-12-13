@@ -87,16 +87,12 @@ async function saveVerifyEditModal(interaction: ModalSubmitInteraction, guildId:
 
   // Save config (reuse saveVerificationConfig)
   saveVerificationConfig({
-    guildId,
-    channelId: cfg.channelId,
-    verifiedRoleId: cfg.verifiedRoleId,
+    ...cfg,
     unverifiedRoleId: nextUnverified,
     embedTitle: title,
     embedDescription: description || cfg.embedDescription,
     successMessage: success || cfg.successMessage,
     imageUrl: nextImage,
-    verificationMode: cfg.verificationMode,
-    createdAt: cfg.createdAt,
   });
 
   // Rebuild + update the public panel message

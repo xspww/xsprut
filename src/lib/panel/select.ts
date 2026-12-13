@@ -80,18 +80,7 @@ async function applyVerifiedRole(
     await interaction.reply({ content: "❌ ยังไม่ได้ตั้งค่า", flags: MessageFlags.Ephemeral });
     return;
   }
-  saveVerificationConfig({
-    guildId,
-    channelId: cfg.channelId,
-    verifiedRoleId: roleId,
-    unverifiedRoleId: cfg.unverifiedRoleId,
-    embedTitle: cfg.embedTitle,
-    embedDescription: cfg.embedDescription,
-    successMessage: cfg.successMessage,
-    imageUrl: cfg.imageUrl,
-    verificationMode: cfg.verificationMode,
-    createdAt: cfg.createdAt,
-  });
+  saveVerificationConfig({ ...cfg, verifiedRoleId: roleId });
   await updatePanel(interaction, buildVerifyPanel(guildId));
 }
 
@@ -111,18 +100,7 @@ async function applyVerifyMode(
   if (mode !== "code") {
     deleteInviteCodesForGuild(guildId);
   }
-  saveVerificationConfig({
-    guildId,
-    channelId: cfg.channelId,
-    verifiedRoleId: cfg.verifiedRoleId,
-    unverifiedRoleId: cfg.unverifiedRoleId,
-    embedTitle: cfg.embedTitle,
-    embedDescription: cfg.embedDescription,
-    successMessage: cfg.successMessage,
-    imageUrl: cfg.imageUrl,
-    verificationMode: mode,
-    createdAt: cfg.createdAt,
-  });
+  saveVerificationConfig({ ...cfg, verificationMode: mode });
 
   // Re-post public panel if mode changed (button label depends on mode)
   if (cfg.panelMessageId && cfg.channelId) {
@@ -169,18 +147,7 @@ async function applyVerifyChannel(
     return;
   }
   const oldChannelId = cfg.channelId;
-  saveVerificationConfig({
-    guildId,
-    channelId,
-    verifiedRoleId: cfg.verifiedRoleId,
-    unverifiedRoleId: cfg.unverifiedRoleId,
-    embedTitle: cfg.embedTitle,
-    embedDescription: cfg.embedDescription,
-    successMessage: cfg.successMessage,
-    imageUrl: cfg.imageUrl,
-    verificationMode: cfg.verificationMode,
-    createdAt: cfg.createdAt,
-  });
+  saveVerificationConfig({ ...cfg, channelId });
 
   // If channel changed, delete old panel message (user can Re-post to new channel)
   if (oldChannelId !== channelId && cfg.panelMessageId) {
