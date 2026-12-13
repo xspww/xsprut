@@ -15,12 +15,7 @@ import {
 
 /** /protectroom edit — swap the banner without touching the punish counter. */
 export async function editProtectRoom(interaction: ChatInputCommandInteraction) {
-  if (!interaction.guildId || !interaction.channelId) {
-    return interaction.reply({
-      content: "❌ This command can only be used in a server channel",
-      flags: MessageFlags.Ephemeral,
-    });
-  }
+  // Guild + channel presence is guaranteed by the guard in /protectroom execute.
   const row = db
     .prepare("SELECT actionType, actionCount, noticeMessageId, imageUrl FROM protectedRooms WHERE guildId = ? AND channelId = ?")
     .get(interaction.guildId, interaction.channelId) as {
@@ -48,7 +43,7 @@ export async function editProtectRoom(interaction: ChatInputCommandInteraction) 
   const oldImage = row.imageUrl;
   db.prepare("UPDATE protectedRooms SET imageUrl = ? WHERE guildId = ? AND channelId = ?")
     .run(nextImage, interaction.guildId, interaction.channelId);
-  invalidateProtectedRoom(interaction.guildId, interaction.channelId);
+  invalidateProtectedRoom(interaction.guildId!, interaction.channelId!);
   if (nextImage !== oldImage) deleteLocalPanelImage(oldImage);
 
   // Re-post so the new banner takes effect (edits can't add/remove files).

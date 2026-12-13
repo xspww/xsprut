@@ -7,7 +7,7 @@ import {
 } from "discord.js";
 import db from "../lib/db";
 import logger from "../lib/logger";
-import { requireAdmin } from "../lib/guards";
+import { requireAdmin, requireGuild } from "../lib/guards";
 import { invalidateProtectedRoom } from "../lib/dbCache";
 import { errorMessage } from "../lib/errorMessage";
 import {
@@ -91,17 +91,11 @@ export const data = new SlashCommandBuilder()
       .setDescription("📋 View the protected room status of this channel")
   );
 
-export async function setProtectRoom(
+async function setProtectRoom(
   interaction: ChatInputCommandInteraction,
   action: ProtectAction,
   timeoutMinutes: number,
 ) {
-  if (!interaction.guildId || !interaction.channelId) {
-    return interaction.reply({
-      content: "❌ This command can only be used in a server channel",
-      flags: MessageFlags.Ephemeral,
-    });
-  }
 
   const timeoutDuration = timeoutMinutes * 60 * 1000;
 
@@ -121,7 +115,7 @@ export async function setProtectRoom(
 
   db.prepare("INSERT INTO protectedRooms (guildId, channelId, actionType, timeoutDuration, imageUrl, createdAt) VALUES (?, ?, ?, ?, ?, ?)")
     .run(interaction.guildId, interaction.channelId, action, timeoutDuration, storedImage, Date.now());
-  invalidateProtectedRoom(interaction.guildId, interaction.channelId);
+  invalidateProtectedRoom(interaction.guildId!, interaction.channelId!);
 
   // Post the notice message (banner + counter button) in the protected channel.
   let noticeMessageId: string | null = null;
@@ -196,13 +190,7 @@ async function resolveStoredBanner(
   return null;
 }
 
-export async function removeProtectRoom(interaction: ChatInputCommandInteraction) {
-  if (!interaction.guildId || !interaction.channelId) {
-    return interaction.reply({
-      content: "❌ This command can only be used in a server channel",
-      flags: MessageFlags.Ephemeral,
-    });
-  }
+async function removeProtectRoom(interaction: ChatInputCommandInteraction) {
 
   const existing = db
     .prepare("SELECT noticeMessageId, imageUrl FROM protectedRooms WHERE guildId = ? AND channelId = ?")
@@ -224,7 +212,7 @@ export async function removeProtectRoom(interaction: ChatInputCommandInteraction
 
   db.prepare("DELETE FROM protectedRooms WHERE guildId = ? AND channelId = ?")
     .run(interaction.guildId, interaction.channelId);
-  invalidateProtectedRoom(interaction.guildId, interaction.channelId);
+  invalidateProtectedRoom(interaction.guildId!, interaction.channelId!);
   deleteLocalPanelImage(existing.imageUrl);
 
   logger.info(`[PROTECT] Channel ${interaction.channelId} in guild ${interaction.guildId} unprotected by ${interaction.user.tag}`);
@@ -234,13 +222,7 @@ export async function removeProtectRoom(interaction: ChatInputCommandInteraction
   });
 }
 
-export async function statusProtectRoom(interaction: ChatInputCommandInteraction) {
-  if (!interaction.guildId || !interaction.channelId) {
-    return interaction.reply({
-      content: "❌ This command can only be used in a server channel",
-      flags: MessageFlags.Ephemeral,
-    });
-  }
+async function statusProtectRoom(interaction: ChatInputCommandInteraction) {
 
   const existing = db
     .prepare("SELECT actionType, timeoutDuration, actionCount, imageUrl FROM protectedRooms WHERE guildId = ? AND channelId = ?")
@@ -269,6 +251,15 @@ export async function statusProtectRoom(interaction: ChatInputCommandInteraction
 
 export async function execute(interaction: ChatInputCommandInteraction) {
   if (!(await requireAdmin(interaction))) return;
+  if (
+    !(await requireGuild(
+      interaction,
+      "❌ This command can only be used in a server channel",
+      { requireChannel: true },
+    ))
+  ) {
+    return;
+  }
 
   const sub = interaction.options.getSubcommand(true);
 
