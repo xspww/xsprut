@@ -31,8 +31,6 @@ import {
 
 
 
-import { getVoiceConnection } from "@discordjs/voice";
-import { joinBotVoiceChannel } from "../lib/voiceManager";
 import logger from "../lib/logger";
 import {
   EMBED_REFRESH_INTERVAL_DEFAULT_MS,
@@ -56,14 +54,6 @@ import {
 
 const WEAO_EXPLOITS_URL = "https://whatexpsare.online/api/status/exploits";
 const CHECK_INTERVAL_MS = 60_000;
-
-type ExecutorStatusConfig = {
-  guildId: string;
-  categoryId: string;
-  executorName: string;
-  displayName: string;
-  voiceChannelId: string | null;
-};
 
 export type WeaoExploit = {
   title?: string;
@@ -499,68 +489,6 @@ export async function updateExecutorChatStatusChannels() {
   }
 }
 
-// ─── Voice Channel Status ─────────────────────────────────────────────────
-
-function getVoiceConfigs() {
-  return db
-    .prepare(
-      `SELECT guildId, categoryId, executorName, displayName, voiceChannelId
-       FROM executorStatusChannels WHERE enabled = 1`,
-    )
-    .all() as ExecutorStatusConfig[];
-}
-
-function updateVoiceChannelId(config: ExecutorStatusConfig, voiceChannelId: string) {
-  db.prepare(
-    `UPDATE executorStatusChannels SET voiceChannelId = ?, updatedAt = ?
-     WHERE guildId = ? AND executorName = ?`,
-  ).run(voiceChannelId, Date.now(), config.guildId, config.executorName);
-}
-
-async function findOrCreateVoiceChannel(cfg: ExecutorStatusConfig) {
-  const guild = await client.guilds.fetch(cfg.guildId);
-  const channels = await guild.channels.fetch();
-
-  if (cfg.voiceChannelId) {
-    const existing = channels.get(cfg.voiceChannelId);
-    if (existing?.type === ChannelType.GuildVoice) return existing;
-
-    logger.info(`Voice channel ${cfg.voiceChannelId} was deleted by user — self-healing voice status config for ${cfg.executorName}`);
-    db.prepare(`UPDATE executorStatusChannels SET voiceChannelId = NULL WHERE guildId = ? AND executorName = ?`).run(cfg.guildId, cfg.executorName);
-  }
-
-  const category = channels.get(cfg.categoryId);
-  if (category?.type !== ChannelType.GuildCategory) {
-    throw new Error(`Category ${cfg.categoryId} was not found.`);
-  }
-
-  const baseName = normalizeName(cfg.displayName);
-  const existing = channels.find(
-    (ch) =>
-      ch?.type === ChannelType.GuildVoice &&
-      ch.parentId === cfg.categoryId &&
-      normalizeName(ch.name.split("・").pop() ?? ch.name) === baseName,
-  );
-  if (existing?.type === ChannelType.GuildVoice) {
-    updateVoiceChannelId(cfg, existing.id);
-    return existing;
-  }
-
-  const botMember = await guild.members.fetchMe();
-  if (!category.permissionsFor(botMember)?.has(PermissionFlagsBits.ManageChannels)) {
-    throw new Error("Bot is missing Manage Channels permission.");
-  }
-
-  const created = await guild.channels.create({
-    name: createChannelName(cfg.displayName),
-    type: ChannelType.GuildVoice,
-    parent: cfg.categoryId,
-  });
-
-  updateVoiceChannelId(cfg, created.id);
-  return created;
-}
-
 // ─── Main Update Loop ─────────────────────────────────────────────────────
 
 export async function updateExecutorStatusChannels() {
@@ -568,17 +496,11 @@ export async function updateExecutorStatusChannels() {
 
   await updateExecutorLastState(exploits);
 
-  // Update voice channels
-  await updateExecutorVoiceChannels();
-
   // Update chat status embeds (per-executor)
   await updateExecutorChatStatusChannels();
 
   // Embed Status messages are refreshed by startEmbedStatusScheduler()
   // according to each row's intervalMs — do NOT call forceRefreshEmbeds() here.
-
-  // Update bot online voice status
-  await updateBotVoiceChannels();
 
   // Update bot chat status (Roblox version)
   await updateBotChatChannels();
@@ -622,22 +544,6 @@ async function updateExecutorLastState(exploits: WeaoExploit[]) {
     }
     // The cache now holds stale data for this executor — drop it.
     invalidateExecutorLastState(exploit.title);
-  }
-}
-
-/** Rename every tracked voice channel to its executor's status. */
-async function updateExecutorVoiceChannels() {
-  const voiceConfigs = getVoiceConfigs();
-  for (const cfg of voiceConfigs) {
-    try {
-      const ch = await findOrCreateVoiceChannel(cfg);
-      const nextName = createChannelName(cfg.displayName);
-      if (ch.name !== nextName) {
-        await ch.setName(nextName, "Roblox executor status changed");
-      }
-    } catch (error) {
-      logger.error(`Failed to update voice channel for ${cfg.executorName}:`, error);
-    }
   }
 }
 
@@ -1031,17 +937,6 @@ export function startEmbedStatusScheduler() {
 }
 
 
-// ─── Bot Online Voice Status ──────────────────────────────────────────────
-
-type BotVoiceConfig = {
-  guildId: string;
-  categoryId: string;
-  voiceChannelId: string | null;
-  mode: string;
-  displayName: string;
-  robloxChannel: string;
-};
-
 type BotChatConfig = {
   guildId: string;
   categoryId: string | null;
@@ -1086,86 +981,6 @@ async function resolveDisplayVersionsForRows(
     if (hash) resolved.set(channel, hash);
   }
   return resolved;
-}
-
-async function findOrCreateBotVoiceChannel(cfg: BotVoiceConfig, targetName: string) {
-  const guild = await client.guilds.fetch(cfg.guildId);
-  const channels = await guild.channels.fetch();
-
-  if (cfg.voiceChannelId) {
-    const existing = channels.get(cfg.voiceChannelId);
-    if (existing?.type === ChannelType.GuildVoice) return existing;
-
-    // Channel was deleted from Discord by user
-    logger.info(`Bot voice channel ${cfg.voiceChannelId} was deleted by user — self-healing bot voice config`);
-    db.prepare(`UPDATE botVoiceChannels SET voiceChannelId = NULL WHERE guildId = ?`).run(cfg.guildId);
-  }
-
-  const category = channels.get(cfg.categoryId);
-  if (category?.type !== ChannelType.GuildCategory) {
-    throw new Error(`Category ${cfg.categoryId} was not found.`);
-  }
-
-  const botMember = await guild.members.fetchMe();
-  if (!category.permissionsFor(botMember)?.has(PermissionFlagsBits.ManageChannels)) {
-    throw new Error("Bot is missing Manage Channels permission.");
-  }
-
-  const created = await guild.channels.create({
-    name: targetName,
-    type: ChannelType.GuildVoice,
-    parent: cfg.categoryId,
-  });
-
-  db.prepare(`UPDATE botVoiceChannels SET voiceChannelId = ?, updatedAt = ? WHERE guildId = ?`).run(created.id, Date.now(), cfg.guildId);
-  return created;
-}
-
-export async function updateBotVoiceChannels() {
-  const rows = db
-    .prepare(
-      `SELECT guildId, categoryId, voiceChannelId, mode, displayName, robloxChannel
-       FROM botVoiceChannels WHERE enabled = 1`,
-    )
-    .all() as BotVoiceConfig[];
-
-  // One lookup per distinct Roblox channel per tick (not per guild).
-  const versionsByChannel = rows.some((r) => r.mode === "roblox-version")
-    ? await resolveDisplayVersionsForRows(rows)
-    : new Map<string, string | null>();
-
-  for (const row of rows) {
-    try {
-      let display = row.displayName || "Bot Online";
-      if (row.mode === "roblox-version") {
-        const robloxVer = versionsByChannel.get(row.robloxChannel || "LIVE");
-        if (robloxVer) {
-          display = robloxVer;
-        }
-      }
-
-      const ch = await findOrCreateBotVoiceChannel(row, display);
-
-      if (ch.name !== display) {
-        await ch.setName(display, "Bot online status update");
-      }
-
-      // Auto-join bot into the voice channel (24/7 Voice Join).
-      try {
-        const connection = getVoiceConnection(row.guildId);
-        if (!connection || connection.joinConfig.channelId !== ch.id) {
-          const ok = await joinBotVoiceChannel(row.guildId, ch.id);
-          if (!ok) {
-            logger.warn(`joinBotVoiceChannel returned false for guild ${row.guildId} / channel ${ch.id}`);
-          }
-        }
-      } catch (e) {
-        logger.error(`Failed to join voice channel ${ch.id}:`, e);
-      }
-    } catch (e) {
-      logger.error(`Failed to update bot voice channel for guild ${row.guildId}:`, e);
-    }
-  }
 }
 
 // ─── Bot Chat Status (Roblox Version) ────────────────────────────────────
@@ -1249,7 +1064,7 @@ export function startExecutorStatusMonitoring() {
 
   // Never let ticks overlap: when the network is slow a single cycle (WEAO
   // fetch + Discord REST calls) can outlast the 60s interval, and overlapping
-  // cycles would flood Discord with duplicate renames/edits/voice joins.
+  // cycles would flood Discord with duplicate renames/edits.
   let loopRunning = false;
 
   async function check() {

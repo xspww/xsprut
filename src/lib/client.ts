@@ -4,7 +4,6 @@ import config from "./config";
 const intents = [
   GatewayIntentBits.Guilds,
   GatewayIntentBits.GuildMessages,
-  GatewayIntentBits.GuildVoiceStates,
   // Required for the public `?ver` text command (message content). This is a
   // privileged intent — it must also be enabled in the Discord Developer
   // Portal (Bot > Privileged Gateway Intents > Message Content).
@@ -18,7 +17,7 @@ if (config.ENABLE_GUILD_MEMBERS_INTENT) {
 export const client = new Client({
   intents,
   // RAM: this discord.js version only sweeps archived threads by default, so
-  // every user / presence / reaction / voice state / message we ever fetch
+  // every user / presence / reaction / message we ever fetch
   // stays cached forever and the heap grows slowly over time. Sweep those
   // caches every 10 minutes (10-minute lifetime). guildMembers is deliberately
   // NOT swept: the protect-room handler relies on `message.member` being
@@ -42,11 +41,6 @@ export const client = new Client({
     stickers: { interval: 600, filter: () => () => true },
     threadMembers: { interval: 600, filter: () => () => true },
     users: { interval: 600, filter: () => () => true },
-    // NOTE: voiceStates is deliberately NOT swept. Voice states are
-    // event-driven — there is no REST endpoint to re-fetch them from — and
-    // `voiceChannel.members` is computed from `guild.voiceStates.cache`.
-    // Sweeping them would empty `channel.members` for everyone currently in
-    // the channel.
   },
 });
 

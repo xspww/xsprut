@@ -1,20 +1,16 @@
-import { getVoiceConnection } from "@discordjs/voice";
 import { client } from "./client";
 import db from "./db";
 import logger from "./logger";
 import { clearDbCaches } from "./dbCache";
-import { errorMessage } from "./errorMessage";
 
 // Every per-guild table and its guild column. Global tables (botStatus,
 // knownVersions, channelState, executorLastState) are intentionally excluded.
 // messageLog is guild-scoped now, so kicked guilds' logs are cleaned too.
 export const GUILD_TABLES: { table: string; guildColumn: string }[] = [
   { table: "alerts", guildColumn: "guildId" },
-  { table: "executorStatusChannels", guildColumn: "guildId" },
   { table: "executorAlerts", guildColumn: "guildId" },
   { table: "executorChatStatusChannels", guildColumn: "guildId" },
   { table: "executorEmbedStatusChannels", guildColumn: "guildId" },
-  { table: "botVoiceChannels", guildColumn: "guildId" },
   { table: "botChatChannels", guildColumn: "guildId" },
   { table: "memberJoinAlerts", guildColumn: "guildId" },
   { table: "protectedRooms", guildColumn: "guildId" },
@@ -76,14 +72,6 @@ export function cleanupOrphanedGuilds(): string[] {
 
   const orphaned = collectKickedGuilds(client.guilds.cache.keys());
   for (const guildId of orphaned) {
-    // Best-effort: leave any lingering voice connection for this guild
-    try {
-      const conn = getVoiceConnection(guildId);
-      if (conn) conn.destroy();
-    } catch (e) {
-      logger.warn("Guild cleanup failed for ", guildId, ": ", errorMessage(e) ?? String(e));
-    }
-
     logger.info(`Guild cleanup: bot is no longer in guild ${guildId} (kicked) — wiping its data.`);
   }
 

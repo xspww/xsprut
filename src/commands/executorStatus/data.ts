@@ -21,13 +21,11 @@ import {
 function displayChoices(long: boolean) {
   return long
     ? [
-        { name: "🔊 Voice Channel — Rename channel by status", value: "voice" },
         { name: "💬 Text Channel — Rename channel by status", value: "chat" },
         { name: "📊 Embed Status — Post a status embed that auto-updates", value: "embed" },
         { name: "📢 Alert Message — Send a message when the executor updates", value: "alert" },
       ]
     : [
-        { name: "🔊 Voice Channel", value: "voice" },
         { name: "💬 Text Channel", value: "chat" },
         { name: "📊 Embed Status", value: "embed" },
         { name: "📢 Alert Message", value: "alert" },
@@ -85,7 +83,7 @@ function trackAddSub(): SlashCommandSubcommandBuilder {
     .addChannelOption((o) =>
       o
         .setName("category")
-        .setDescription("📁 Category for a new sub-channel — required for Voice/Text mode")
+        .setDescription("📁 Category for a new sub-channel — required for Text mode")
         .setRequired(false)
         .addChannelTypes(ChannelType.GuildCategory),
     )
@@ -169,14 +167,12 @@ function trackGroup(): SlashCommandSubcommandGroupBuilder {
     );
 }
 
-// ─── /ex voice and /ex chat ────────────────────────────────────────────────
-// Both groups configure a channel the bot renames, so they share their
-// options and only differ in wording and channel type.
+// ─── /ex chat ──────────────────────────────────────────────────────────────
+// This group configures a text channel the bot renames by Roblox version.
 
 function botChannelAddSub(params: {
   description: string;
   channelDescription: string;
-  channelType: ChannelType.GuildText | ChannelType.GuildVoice;
 }): SlashCommandSubcommandBuilder {
   return new SlashCommandSubcommandBuilder()
     .setName("add")
@@ -193,7 +189,7 @@ function botChannelAddSub(params: {
         .setName("channel")
         .setDescription(params.channelDescription)
         .setRequired(false)
-        .addChannelTypes(params.channelType),
+        .addChannelTypes(ChannelType.GuildText),
     )
     .addChannelOption((o) =>
       o
@@ -217,34 +213,6 @@ function botChannelAddSub(params: {
     );
 }
 
-function botVoiceGroup(): SlashCommandSubcommandGroupBuilder {
-  return new SlashCommandSubcommandGroupBuilder()
-    .setName("voice")
-    .setDescription("🔊 Voice channel the bot stays in 24/7 with status display")
-    .addSubcommand(
-      botChannelAddSub({
-        description: "➕ Set up a voice channel for the bot to stay in",
-        channelDescription: "🔊 Existing voice channel to use",
-        channelType: ChannelType.GuildVoice,
-      }),
-    )
-    .addSubcommand(
-      new SlashCommandSubcommandBuilder()
-        .setName("remove")
-        .setDescription("🗑️ Remove the bot voice channel"),
-    )
-    .addSubcommand(
-      new SlashCommandSubcommandBuilder()
-        .setName("list")
-        .setDescription("📋 View the current bot voice channel settings"),
-    )
-    .addSubcommand(
-      new SlashCommandSubcommandBuilder()
-        .setName("refresh")
-        .setDescription("🔄 Force-update the bot voice channel immediately"),
-    );
-}
-
 function botChatGroup(): SlashCommandSubcommandGroupBuilder {
   return new SlashCommandSubcommandGroupBuilder()
     .setName("chat")
@@ -253,7 +221,6 @@ function botChatGroup(): SlashCommandSubcommandGroupBuilder {
       botChannelAddSub({
         description: "➕ Set up a chat channel renamed by Roblox version",
         channelDescription: "💬 Existing text channel to use",
-        channelType: ChannelType.GuildText,
       }),
     )
     .addSubcommand(
@@ -278,5 +245,4 @@ export const data = new SlashCommandBuilder()
   .setDescription("🎛️ Manage the Executor tracking and status system")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .addSubcommandGroup(trackGroup())
-  .addSubcommandGroup(botVoiceGroup())
   .addSubcommandGroup(botChatGroup());

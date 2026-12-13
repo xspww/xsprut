@@ -22,7 +22,7 @@ npm start
 - [ ] Startup log shows `Loaded 13 commands: …` with no errors
 - [ ] `Logged into Discord bot!` and the bot is online
 - [ ] The DB migrations run once — no `DB migration failed:` lines in the log
-- [ ] The bot is in the voice/status channels it was in before the refactor
+- [ ] The status channels are still updating as they were before the refactor
 
 ---
 
@@ -75,23 +75,21 @@ Each of these was split into one handler per subcommand. Run them all.
 
 ### `/ex` — the whole command was rebuilt
 
-- [ ] `/ex track add` (voice) → a voice channel is created in the category
 - [ ] `/ex track add` (chat) → a text channel is created
 - [ ] `/ex track add` (embed) → the embed status message is posted
 - [ ] `/ex track add` (alert) → the alert channel is stored
-- [ ] `/ex track list` → all four kinds are listed, grouped
+- [ ] `/ex track list` → all three kinds are listed, grouped
 - [ ] `/ex track edit` (content) → the stored content changes
 - [ ] `/ex track edit` (interval) → `30s` / `1m` / `5m` are accepted
 - [ ] `/ex track edit` (interval) → `9s` is rejected with the minimum message,
       `2h` with the maximum message, `abc` with the format message
 - [ ] `/ex track remove` → the channel/embed is deleted and the row disappears
 - [ ] `/ex track refresh` → the statuses update, no duplicate channels
-- [ ] `/ex voice add` (mode = Custom) → the bot voice channel is renamed
-- [ ] `/ex voice add` (mode = Roblox Version) → the channel shows the version
-- [ ] `/ex voice list` → renders the mode and the channel
-- [ ] `/ex voice remove` → the bot voice channel is deleted
-- [ ] `/ex voice refresh` → the name is refreshed
-- [ ] `/ex chat add` / `list` / `remove` / `refresh` → same four steps as voice
+- [ ] `/ex chat add` (mode = Custom) → the bot chat channel is renamed
+- [ ] `/ex chat add` (mode = Roblox Version) → the channel shows the version
+- [ ] `/ex chat list` → renders the mode and the channel
+- [ ] `/ex chat remove` → the bot chat channel is deleted
+- [ ] `/ex chat refresh` → the name is refreshed
 
 ### The other split commands
 
@@ -233,7 +231,7 @@ and the button routing was rewritten. Press **everything**.
       `slop-gate`)
 - [ ] The `ai-slop-report` artifact is attached to the `slop-gate` run and
       reports all scanned files clean and 0 with issues
-- [ ] The bot survives a restart and reconnects the voice and status channels
+- [ ] The bot survives a restart and the status channels keep updating
 - [ ] Only one bot session is online (no duplicate instance left from a
       previous run)
 - [ ] `bot.log` has no unexpected `[ERROR]` lines after the whole pass

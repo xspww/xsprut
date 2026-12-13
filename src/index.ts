@@ -9,7 +9,7 @@ import { stopBotStatusRotation } from "./lib/presenceManager";
 
 // ─── Global crash safety net ────────────────────────────────────────────────
 // A long-running bot on a flaky network must not die from a single unhandled
-// promise rejection (Discord REST / gateway / voice internals all reject under
+// promise rejection (Discord REST / gateway internals all reject under
 // DNS failures and connect timeouts). Previously any such rejection silently
 // killed the process (exit code 1, no stack trace in the PM2 logs), causing a
 // crash loop. Log the stack so the next failure is a breadcrumb instead of a

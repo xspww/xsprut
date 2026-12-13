@@ -109,7 +109,7 @@ export function invalidateKnownVersionsCache(): void {
 }
 
 // ─── channelState ──────────────────────────────────────────────────────────
-// Read every 10s per Roblox channel (plus once per 60s voice/chat tick);
+// Read every 10s per Roblox channel (plus once per 60s chat tick);
 // invalidated on every write.
 export type ChannelStateRow = {
   currentVersion: string;

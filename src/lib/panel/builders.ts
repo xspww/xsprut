@@ -340,7 +340,7 @@ export function buildStatusPanel(guildId: string) {
   const protectedCount = countRows(`SELECT COUNT(*) AS c FROM protectedRooms WHERE guildId = ?`, guildId);
   const alertCount = countRows(`SELECT COUNT(*) AS c FROM alerts WHERE guildId = ?`, guildId);
   const executorCount = countRows(
-    `SELECT COUNT(*) AS c FROM executorStatusChannels WHERE guildId = ? AND enabled = 1`,
+    `SELECT COUNT(*) AS c FROM executorChatStatusChannels WHERE guildId = ? AND enabled = 1`,
     guildId,
   );
 

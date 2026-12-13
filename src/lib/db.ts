@@ -50,18 +50,6 @@ CREATE TABLE IF NOT EXISTS channelState (
     version TEXT
 );
 
-CREATE TABLE IF NOT EXISTS executorStatusChannels (
-    guildId TEXT NOT NULL,
-    categoryId TEXT NOT NULL,
-    executorName TEXT NOT NULL,
-    displayName TEXT NOT NULL,
-    voiceChannelId TEXT,
-    enabled BOOLEAN NOT NULL DEFAULT 1,
-    updatedAt INTEGER,
-
-    PRIMARY KEY (guildId, executorName)
-);
-
 CREATE TABLE IF NOT EXISTS executorAlerts (
     guildId TEXT NOT NULL,
     channelId TEXT NOT NULL,
@@ -107,18 +95,6 @@ CREATE TABLE IF NOT EXISTS executorEmbedStatusChannels (
     PRIMARY KEY (guildId, channelId, executorName)
 );
 
-CREATE TABLE IF NOT EXISTS botVoiceChannels (
-    guildId TEXT PRIMARY KEY,
-    categoryId TEXT,
-    voiceChannelId TEXT,
-    mode TEXT NOT NULL DEFAULT 'custom',
-    displayName TEXT NOT NULL DEFAULT 'Bot Online',
-    robloxChannel TEXT NOT NULL DEFAULT 'LIVE',
-    enabled BOOLEAN NOT NULL DEFAULT 1,
-    omitPrefix BOOLEAN NOT NULL DEFAULT 0,
-    updatedAt INTEGER
-);
-
 CREATE TABLE IF NOT EXISTS botChatChannels (
     guildId TEXT PRIMARY KEY,
     categoryId TEXT,
@@ -127,7 +103,6 @@ CREATE TABLE IF NOT EXISTS botChatChannels (
     displayName TEXT NOT NULL DEFAULT 'Bot Online',
     robloxChannel TEXT NOT NULL DEFAULT 'LIVE',
     enabled BOOLEAN NOT NULL DEFAULT 1,
-    omitPrefix BOOLEAN NOT NULL DEFAULT 0,
     updatedAt INTEGER
 );
 
@@ -372,76 +347,8 @@ if (!chatStatusCategoryIdExists) {
   }
 }
 
-// Migration for botVoiceChannels: ensure categoryId is nullable and add omitPrefix column if missing
 /** One row of `PRAGMA table_info(...)`. */
 type PragmaRow = { name: string; notnull: number };
-
-const botVoicePragmaRows = db.prepare(`PRAGMA table_info('botVoiceChannels')`).all() as PragmaRow[];
-const botVoiceCategoryInfo = botVoicePragmaRows.find(r => r && r.name === 'categoryId');
-const botVoiceOmitInfo = botVoicePragmaRows.find(r => r && r.name === 'omitPrefix');
-
-// If categoryId column is missing, create the table (fresh schema)
-if (!botVoiceCategoryInfo) {
-  try {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS botVoiceChannels (
-          guildId TEXT PRIMARY KEY,
-          categoryId TEXT,
-          voiceChannelId TEXT,
-          mode TEXT NOT NULL DEFAULT 'custom',
-          displayName TEXT NOT NULL DEFAULT 'Bot Online',
-          robloxChannel TEXT NOT NULL DEFAULT 'LIVE',
-          enabled BOOLEAN NOT NULL DEFAULT 1,
-          omitPrefix BOOLEAN NOT NULL DEFAULT 0,
-          updatedAt INTEGER
-      );
-    `);
-    logger.info("Created botVoiceChannels table with nullable categoryId and omitPrefix");
-  } catch (e) {
-    logger.error("Failed to create botVoiceChannels:", e);
-  }
-} else if (botVoiceCategoryInfo.notnull === 1 || !botVoiceOmitInfo) {
-  // Column exists but categoryId is NOT NULL, or omitPrefix is missing — recreate table to make categoryId nullable and add omitPrefix
-  try {
-    db.exec("PRAGMA foreign_keys = OFF;");
-    db.exec(`DROP TABLE IF EXISTS botVoiceChannels_new;`);
-    db.exec(`
-      CREATE TABLE botVoiceChannels_new (
-          guildId TEXT PRIMARY KEY,
-          categoryId TEXT,
-          voiceChannelId TEXT,
-          mode TEXT NOT NULL DEFAULT 'custom',
-          displayName TEXT NOT NULL DEFAULT 'Bot Online',
-          robloxChannel TEXT NOT NULL DEFAULT 'LIVE',
-          enabled BOOLEAN NOT NULL DEFAULT 1,
-          omitPrefix BOOLEAN NOT NULL DEFAULT 0,
-          updatedAt INTEGER
-      );
-    `);
-
-    // Copy data over; if omitPrefix didn't exist, default to 0
-    if (!botVoiceOmitInfo) {
-      db.exec(`
-        INSERT INTO botVoiceChannels_new (guildId, categoryId, voiceChannelId, mode, displayName, robloxChannel, enabled, omitPrefix, updatedAt)
-        SELECT guildId, categoryId, voiceChannelId, mode, displayName, robloxChannel, enabled, 0, updatedAt FROM botVoiceChannels;
-        DROP TABLE botVoiceChannels;
-        ALTER TABLE botVoiceChannels_new RENAME TO botVoiceChannels;
-      `);
-    } else {
-      db.exec(`
-        INSERT INTO botVoiceChannels_new (guildId, categoryId, voiceChannelId, mode, displayName, robloxChannel, enabled, omitPrefix, updatedAt)
-        SELECT guildId, categoryId, voiceChannelId, mode, displayName, robloxChannel, enabled, COALESCE(omitPrefix, 0), updatedAt FROM botVoiceChannels;
-        DROP TABLE botVoiceChannels;
-        ALTER TABLE botVoiceChannels_new RENAME TO botVoiceChannels;
-      `);
-    }
-
-    db.exec("PRAGMA foreign_keys = ON;");
-    logger.info("Migrated botVoiceChannels table to allow nullable categoryId and added omitPrefix column");
-  } catch (e) {
-    logger.error("Failed to migrate botVoiceChannels:", e);
-  }
-}
 
 // Migration for protectedRooms: add actionType and timeoutDuration columns if missing
 const protectedRoomsPragmaRows = db.prepare(`PRAGMA table_info('protectedRooms')`).all() as PragmaRow[];
@@ -589,6 +496,15 @@ try {
   db.exec(`DROP TABLE IF EXISTS lockdowns;`);
 } catch (e) {
   logger.error("Failed to drop lockdowns table:", e);
+}
+
+// Voice channel features removed (bot 24/7 voice + executor voice status) —
+// drop the leftover tables if present. The Discord channels themselves are
+// not deleted by this; admins remove them manually in Discord.
+try {
+  db.exec(`DROP TABLE IF EXISTS botVoiceChannels; DROP TABLE IF EXISTS executorStatusChannels;`);
+} catch (e) {
+  logger.error("Failed to drop voice tables:", e);
 }
 
 // ─── Prepared-statement cache ──────────────────────────────────────────────

@@ -21,7 +21,7 @@ https://github.com/user-attachments/assets/7a14de45-8027-463f-bef6-8e32f8b06c3c
 ## ฟีเจอร์
 
 - **การแจ้งเตือนอัปเดต** — โพสต์ไปยังช่องเมื่อ Roblox ปล่อย client version ใหม่
-- **ติดตาม executor** — ติดตามการอัปเดต executor พร้อมการ์ดกิจกรรม voice และ chat
+- **ติดตาม executor** — ติดตามการอัปเดต executor พร้อมการ์ดกิจกรรม chat
 - **ความปลอดภัยของเซิร์ฟเวอร์** — ป้องกันห้อง รายการอนุญาตผู้ใช้ และการยืนยันการเข้าร่วม
 - **การ์ดสถานะ** — embed สดพร้อม presence แบบ Streaming/Online และรีเฟรชอัตโนมัติ
 - **การควบคุมการเข้าถึง** — รายการอนุญาตคำสั่ง cooldown ต่อผู้ใช้ และรายงานข้อผิดพลาดผ่าน webhook
@@ -81,7 +81,7 @@ npm start
 | กลุ่ม | คำสั่ง |
 | --- | --- |
 | การอัปเดต Roblox | `/robloxalert add\|remove\|list`, `/ver` |
-| Executor | `/ex track\|voice\|chat` — `add`, `edit`, `remove`, `list`, `refresh` |
+| Executor | `/ex track\|chat` — `add`, `edit`, `remove`, `list`, `refresh` |
 | ความปลอดภัย | `/protectroom setup\|edit\|remove\|view`, `/whitelist add\|remove\|list`, `/verify setup\|remove` |
 | อื่น ๆ | `/status`, `/joinalert`, `/cleanup run\|preview`, `/config`, `/test`, `/help` |
 

@@ -56,8 +56,6 @@ async function cleanupStaleChannels(guild: Guild, guildId: string) {
 
     cleanAlertChannels(guildId, isGone);
     cleanChatStatusChannels(guildId, isGone);
-    cleanVoiceStatusChannels(guildId, isGone);
-    cleanBotVoiceChannel(guildId, isGone);
     cleanEmbedStatusChannels(guildId, isGone);
     cleanJoinAlertChannel(guildId, isGone);
   } catch (e) {
@@ -88,32 +86,6 @@ function cleanChatStatusChannels(guildId: string, isGone: (channelId: string) =>
       db.prepare(
         `UPDATE executorChatStatusChannels SET channelId = NULL WHERE guildId = ? AND executorName = ?`,
       ).run(guildId, row.executorName);
-    }
-  }
-}
-
-/** Detach the executor voice-status rows whose channel is gone. */
-function cleanVoiceStatusChannels(guildId: string, isGone: (channelId: string) => boolean) {
-  const rows = db
-    .prepare(`SELECT executorName, voiceChannelId FROM executorStatusChannels WHERE guildId = ?`)
-    .all(guildId) as { executorName: string; voiceChannelId: string | null }[];
-  for (const row of rows) {
-    if (row.voiceChannelId && isGone(row.voiceChannelId)) {
-      db.prepare(
-        `UPDATE executorStatusChannels SET voiceChannelId = NULL WHERE guildId = ? AND executorName = ?`,
-      ).run(guildId, row.executorName);
-    }
-  }
-}
-
-/** Detach the bot voice-status row whose channel is gone. */
-function cleanBotVoiceChannel(guildId: string, isGone: (channelId: string) => boolean) {
-  const rows = db
-    .prepare(`SELECT voiceChannelId FROM botVoiceChannels WHERE guildId = ?`)
-    .all(guildId) as { voiceChannelId: string | null }[];
-  for (const row of rows) {
-    if (row.voiceChannelId && isGone(row.voiceChannelId)) {
-      db.prepare(`UPDATE botVoiceChannels SET voiceChannelId = NULL WHERE guildId = ?`).run(guildId);
     }
   }
 }
@@ -159,13 +131,6 @@ type EmbedTrackerRow = {
   channelId: string;
   intervalMs: number | null;
 };
-type BotVoiceRow = {
-  categoryId: string;
-  voiceChannelId: string | null;
-  mode: string;
-  displayName: string;
-  robloxChannel: string;
-};
 type ExecAlertRow = { channelId: string; executorName: string; displayName: string };
 type JoinAlertRow = { channelId: string; customMessage: string };
 
@@ -179,7 +144,6 @@ function buildSettingsEmbed(guildId: string): EmbedBuilder {
 
   addVersionSection(embed);
   addRobloxAlertsSection(embed, guildId);
-  addBotVoiceSection(embed, guildId);
   addExecutorTrackerSections(embed, guildId);
   addJoinAlertSection(embed, guildId);
   addExecutorAlertSection(embed, guildId);
@@ -235,35 +199,8 @@ function addRobloxAlertsSection(embed: EmbedBuilder, guildId: string) {
   });
 }
 
-/** The channel the bot itself keeps renamed with its status. */
-function addBotVoiceSection(embed: EmbedBuilder, guildId: string) {
-  const botVoiceTracker = db
-    .prepare(
-      `SELECT categoryId, voiceChannelId, mode, displayName, robloxChannel FROM botVoiceChannels
-       WHERE guildId = ? AND enabled = 1`,
-    )
-    .get(guildId) as BotVoiceRow | undefined;
-
-  const botVoiceText = botVoiceTracker
-    ? `• ${botVoiceTracker.voiceChannelId ? `<#${botVoiceTracker.voiceChannelId}>` : `Category \`${botVoiceTracker.categoryId}\``} (Mode: **${botVoiceTracker.mode === "custom" ? `Custom name "${botVoiceTracker.displayName}"` : `Roblox version ${botVoiceTracker.robloxChannel}`}**)`
-    : "_Not configured_";
-
-  embed.addFields({
-    name: "🤖 Bot Status Voice Channel",
-    value: botVoiceText,
-    inline: false,
-  });
-}
-
 /** Executor trackers, one field per display mode. */
 function addExecutorTrackerSections(embed: EmbedBuilder, guildId: string) {
-  const voiceTrackers = db
-    .prepare(
-      `SELECT executorName, displayName, categoryId, voiceChannelId FROM executorStatusChannels
-       WHERE guildId = ? AND enabled = 1 ORDER BY executorName`,
-    )
-    .all(guildId) as (TrackerRow & { voiceChannelId: string | null })[];
-
   const chatTrackers = db
     .prepare(
       `SELECT executorName, displayName, categoryId, channelId FROM executorChatStatusChannels
@@ -277,20 +214,6 @@ function addExecutorTrackerSections(embed: EmbedBuilder, guildId: string) {
        WHERE guildId = ? AND enabled = 1 ORDER BY executorName`,
     )
     .all(guildId) as EmbedTrackerRow[];
-
-  embed.addFields({
-    name: "🔊 Executor Tracking (Voice)",
-    value:
-      voiceTrackers.length > 0
-        ? voiceTrackers
-            .map(
-              (e) =>
-                `• **${e.displayName}** (\`${e.executorName}\`) → ${e.voiceChannelId ? `<#${e.voiceChannelId}>` : `Category \`${e.categoryId}\``}`,
-            )
-            .join("\n")
-        : "_Not configured_",
-    inline: false,
-  });
 
   embed.addFields({
     name: "💬 Executor Tracking (Text)",

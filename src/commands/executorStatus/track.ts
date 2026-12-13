@@ -13,15 +13,9 @@ import { unknownChoice, validateInterval, type OptionChannel } from "./shared";
 /** `/ex track` — Executor status and update tracking. */
 
 type EmbedRow = { messageId: string | null; channelId: string | null };
-type ChannelRow = { voiceChannelId: string | null; channelId: string | null };
+type ChatChannelRow = { channelId: string | null };
 type AlertListRow = { channelId: string | null; executorName: string; displayName: string };
 type EmbedListRow = AlertListRow & { intervalMs: number | null };
-type VoiceListRow = {
-  executorName: string;
-  displayName: string;
-  categoryId: string | null;
-  voiceChannelId: string | null;
-};
 type ChatListRow = {
   executorName: string;
   displayName: string;
@@ -61,8 +55,8 @@ async function trackAdd(interaction: ChatInputCommandInteraction) {
   if (display === "embed") {
     return addEmbedTracker(interaction, executorName, channel);
   }
-  if (display === "voice" || display === "chat") {
-    return addChannelTracker(interaction, executorName, category, display);
+  if (display === "chat") {
+    return addChatStatusTracker(interaction, executorName, category);
   }
   return unknownChoice(interaction, "tracker type", display);
 }
@@ -130,11 +124,10 @@ async function addEmbedTracker(
   );
 }
 
-async function addChannelTracker(
+async function addChatStatusTracker(
   interaction: ChatInputCommandInteraction,
   executorName: string,
   category: OptionChannel | null,
-  display: "voice" | "chat",
 ) {
   if (!category) {
     return interaction.reply({
@@ -143,11 +136,8 @@ async function addChannelTracker(
     });
   }
 
-  const table = display === "voice" ? "executorStatusChannels" : "executorChatStatusChannels";
-  const channelIdField = display === "voice" ? "voiceChannelId" : "channelId";
-
   db.prepare(
-    `INSERT INTO ${table} (guildId, categoryId, executorName, displayName, ${channelIdField}, updatedAt)
+    `INSERT INTO executorChatStatusChannels (guildId, categoryId, executorName, displayName, channelId, updatedAt)
      VALUES (?, ?, ?, ?, NULL, ?)
      ON CONFLICT(guildId, executorName) DO UPDATE SET
        categoryId = excluded.categoryId,
@@ -157,15 +147,10 @@ async function addChannelTracker(
   ).run(interaction.guildId, category.id, executorName, executorName, Date.now());
 
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-  if (display === "voice") {
-    await updateExecutorStatusChannels();
-  } else {
-    await updateExecutorChatStatusChannels();
-  }
+  await updateExecutorChatStatusChannels();
 
   return interaction.editReply(
-    `✅ ${display === "voice" ? "Voice" : "Text"} Status for **${executorName}** in category \`${category.id}\` has been set up`,
+    `✅ Text Status for **${executorName}** in category \`${category.id}\` has been set up`,
   );
 }
 
@@ -182,8 +167,8 @@ async function trackRemove(interaction: ChatInputCommandInteraction) {
   if (display === "alert") {
     return removeAlertTracker(interaction, executorName, channel);
   }
-  if (display === "voice" || display === "chat") {
-    return removeChannelTracker(interaction, executorName, display);
+  if (display === "chat") {
+    return removeChatStatusTracker(interaction, executorName);
   }
   return unknownChoice(interaction, "tracker type", display);
 }
@@ -247,36 +232,31 @@ async function removeAlertTracker(
   });
 }
 
-async function removeChannelTracker(
+async function removeChatStatusTracker(
   interaction: ChatInputCommandInteraction,
   executorName: string,
-  display: "voice" | "chat",
 ) {
-  const table = display === "voice" ? "executorStatusChannels" : "executorChatStatusChannels";
-  const channelIdField = display === "voice" ? "voiceChannelId" : "channelId";
-
   const row = db
-    .prepare(`SELECT ${channelIdField} FROM ${table} WHERE guildId = ? AND LOWER(executorName) = ?`)
-    .get(interaction.guildId, executorName.toLowerCase()) as ChannelRow | undefined;
+    .prepare(`SELECT channelId FROM executorChatStatusChannels WHERE guildId = ? AND LOWER(executorName) = ?`)
+    .get(interaction.guildId, executorName.toLowerCase()) as ChatChannelRow | undefined;
 
-  const channelId = row?.[channelIdField];
-  if (channelId && interaction.guild) {
+  if (row?.channelId && interaction.guild) {
     try {
-      const ch = await interaction.guild.channels.fetch(channelId);
-      if (ch) await ch.delete(`Removed via /ex track remove (${display})`);
+      const ch = await interaction.guild.channels.fetch(row.channelId);
+      if (ch) await ch.delete("Removed via /ex track remove (chat)");
     } catch (e) {
-      logger.error(`Failed to delete ${display} channel ${channelId}:`, e);
+      logger.error(`Failed to delete chat channel ${row.channelId}:`, e);
     }
   }
 
   const result = db
-    .prepare(`DELETE FROM ${table} WHERE guildId = ? AND LOWER(executorName) = ?`)
+    .prepare(`DELETE FROM executorChatStatusChannels WHERE guildId = ? AND LOWER(executorName) = ?`)
     .run(interaction.guildId, executorName.toLowerCase());
 
   return interaction.reply({
     content: result.changes
-      ? `✅ ${display === "voice" ? "Voice" : "Text"} Status for **${executorName}** has been removed`
-      : `❌ No ${display === "voice" ? "Voice" : "Text"} Status configuration found for **${executorName}**`,
+      ? `✅ Text Status for **${executorName}** has been removed`
+      : `❌ No Text Status configuration found for **${executorName}**`,
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -376,19 +356,16 @@ async function trackList(interaction: ChatInputCommandInteraction) {
   const embeds = db
     .prepare(`SELECT channelId, executorName, displayName, intervalMs FROM executorEmbedStatusChannels WHERE guildId = ? AND enabled = 1`)
     .all(interaction.guildId) as EmbedListRow[];
-  const voice = db
-    .prepare(`SELECT executorName, displayName, categoryId, voiceChannelId FROM executorStatusChannels WHERE guildId = ? AND enabled = 1`)
-    .all(interaction.guildId) as VoiceListRow[];
   const chat = db
     .prepare(`SELECT executorName, displayName, categoryId, channelId FROM executorChatStatusChannels WHERE guildId = ? AND enabled = 1`)
     .all(interaction.guildId) as ChatListRow[];
 
-  if (alerts.length === 0 && embeds.length === 0 && voice.length === 0 && chat.length === 0) {
+  if (alerts.length === 0 && embeds.length === 0 && chat.length === 0) {
     return interaction.reply({ content: "_No configurations yet_", flags: MessageFlags.Ephemeral });
   }
 
   return interaction.reply({
-    content: buildTrackerList(alerts, embeds, voice, chat).join("\n"),
+    content: buildTrackerList(alerts, embeds, chat).join("\n"),
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -396,7 +373,6 @@ async function trackList(interaction: ChatInputCommandInteraction) {
 function buildTrackerList(
   alerts: AlertListRow[],
   embeds: EmbedListRow[],
-  voice: VoiceListRow[],
   chat: ChatListRow[],
 ): string[] {
   const lines: string[] = [];
@@ -409,11 +385,6 @@ function buildTrackerList(
     if (lines.length > 0) lines.push("");
     lines.push("**📊 Embed Status (Auto-updated):**");
     lines.push(...embedTrackerLines(embeds));
-  }
-  if (voice.length > 0) {
-    if (lines.length > 0) lines.push("");
-    lines.push("**🔊 Voice Status:**");
-    lines.push(...voiceTrackerLines(voice));
   }
   if (chat.length > 0) {
     if (lines.length > 0) lines.push("");
@@ -429,15 +400,6 @@ function embedTrackerLines(embeds: EmbedListRow[]): string[] {
     const interval = formatIntervalMs(r.intervalMs || EMBED_REFRESH_INTERVAL_DEFAULT_MS);
     return `• **${r.displayName}** (\`${r.executorName}\`) → <#${r.channelId}> (\`${interval}\`)`;
   });
-}
-
-function voiceTrackerLines(voice: VoiceListRow[]): string[] {
-  return voice.map(
-    (r) =>
-      `• **${r.displayName}** (\`${r.executorName}\`) → ${
-        r.voiceChannelId ? `<#${r.voiceChannelId}>` : `Category: \`${r.categoryId}\``
-      }`,
-  );
 }
 
 function chatTrackerLines(chat: ChatListRow[]): string[] {

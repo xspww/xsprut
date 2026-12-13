@@ -21,7 +21,7 @@ https://github.com/user-attachments/assets/7a14de45-8027-463f-bef6-8e32f8b06c3c
 ## Features
 
 - **Update alerts** — posts to a channel when Roblox ships a new client version.
-- **Executor tracking** — monitors executor updates, plus voice and chat activity cards.
+- **Executor tracking** — monitors executor updates, plus chat activity cards.
 - **Server security** — room protection, user whitelist, and join verification.
 - **Status cards** — live embed with Streaming/Online presence and auto-refresh.
 - **Access control** — command whitelist, per-user cooldowns, error webhook reporting.
@@ -81,7 +81,7 @@ Type `/help` in Discord to see every command. `/help` and `/ver` are the quickes
 | Group | Commands |
 | --- | --- |
 | Roblox updates | `/robloxalert add\|remove\|list`, `/ver` |
-| Executors | `/ex track\|voice\|chat` — `add`, `edit`, `remove`, `list`, `refresh` |
+| Executors | `/ex track\|chat` — `add`, `edit`, `remove`, `list`, `refresh` |
 | Security | `/protectroom setup\|edit\|remove\|view`, `/whitelist add\|remove\|list`, `/verify setup\|remove` |
 | Other | `/status`, `/joinalert`, `/cleanup run\|preview`, `/config`, `/test`, `/help` |
 

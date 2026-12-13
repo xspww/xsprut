@@ -2,7 +2,6 @@ import { Events, type Client } from "discord.js";
 import logger from "../lib/logger";
 import { startMonitoring } from "../monitoring";
 import { startExecutorStatusMonitoring } from "../monitoring/executorStatus";
-import { reconnectAllVoiceChannels } from "../lib/voiceManager";
 import { loadBotStatusOnBoot } from "../lib/presenceManager";
 import { cleanupOrphanedGuilds } from "../lib/guildCleanup";
 import db from "../lib/db";
@@ -50,7 +49,6 @@ export async function execute(client: Client) {
 
     startMonitoring();
     startExecutorStatusMonitoring();
-    await reconnectAllVoiceChannels();
     loadBotStatusOnBoot();
   } catch (e) {
     logger.error('Error in ClientReady handler:', e);

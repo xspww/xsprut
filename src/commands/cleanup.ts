@@ -1,4 +1,3 @@
-import { getVoiceConnection } from "@discordjs/voice";
 import {
   ChatInputCommandInteraction,
   MessageFlags,
@@ -6,10 +5,8 @@ import {
   SlashCommandBuilder,
 } from "discord.js";
 import { client } from "../lib/client";
-import logger from "../lib/logger";
 import { collectKickedGuilds, deleteGuildData } from "../lib/guildCleanup";
 import { clearDbCaches } from "../lib/dbCache";
-import { errorMessage } from "../lib/errorMessage";
 
 export const data = new SlashCommandBuilder()
   .setName("cleanup")
@@ -55,15 +52,6 @@ export async function execute(interaction: ChatInputCommandInteraction) {
       content: "✅ Nothing to clean up — all data belongs to guilds the bot is still in",
       flags: MessageFlags.Ephemeral,
     });
-  }
-
-  for (const guildId of orphaned) {
-    try {
-      const conn = getVoiceConnection(guildId);
-      if (conn) conn.destroy();
-    } catch (e) {
-      logger.warn("Cleanup failed: ", errorMessage(e) ?? String(e));
-    }
   }
 
   const deleted = deleteGuildData(orphaned);

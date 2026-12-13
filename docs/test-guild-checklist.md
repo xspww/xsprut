@@ -38,7 +38,7 @@ All slash commands require the **Administrator** permission.
 
 ## Executor tracking
 
-- [ ] `/ex track add` for an executor → voice channel appears in the category
+- [ ] `/ex track add` (chat) for an executor → text channel appears in the category
 - [ ] `/ex track refresh` updates it without duplicate channels
 - [ ] `/ex track remove` deletes the channel and its DB row
 
@@ -93,7 +93,7 @@ Set the action to **Timeout** first so a mistake is recoverable.
 - [ ] `data.db` is the production file used (not the throwaway) if this was a
       deliberate production test
 - [ ] No duplicate bot sessions — only one instance is online
-- [ ] The bot survives a restart and reconnects the voice/status channels
+- [ ] The bot survives a restart and the status channels keep updating
 
 ## What this does not cover
 

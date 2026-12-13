@@ -9,7 +9,6 @@ import { isTimeoutError } from "../lib/errorMessage";
 import { fetchExecutorData } from "../monitoring/executorStatus";
 import { data } from "./executorStatus/data";
 import { handleTrack } from "./executorStatus/track";
-import { handleBotVoice } from "./executorStatus/botVoice";
 import { handleBotChat } from "./executorStatus/botChat";
 
 export { data };
@@ -59,8 +58,6 @@ export async function execute(interaction: ChatInputCommandInteraction) {
   switch (group) {
     case "track":
       return handleTrack(interaction, sub);
-    case "voice":
-      return handleBotVoice(interaction, sub);
     case "chat":
       return handleBotChat(interaction, sub);
     default:
