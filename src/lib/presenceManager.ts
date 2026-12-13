@@ -1,6 +1,7 @@
 import { ActivityType } from "discord.js";
 import { client } from "./client";
 import db from "./db";
+import { safeSetPresence } from "./presenceSafe";
 
 export const STATUS_ROTATION_DEFAULT_INTERVAL_MS = 60_000;
 export const STATUS_ROTATION_MIN_INTERVAL_MS = 5_000;
@@ -72,7 +73,7 @@ function buildActivities(
 function applyPresence(
   message: Pick<BotStatusMessage, "activityText" | "streamUrl" | "customStatus" | "activityType">,
 ) {
-  client.user?.setPresence({
+  safeSetPresence(client.user, {
     activities: buildActivities(
       message.activityText,
       message.streamUrl,
@@ -99,6 +100,11 @@ function stopRotationTimer() {
     clearTimeout(rotationTimer);
     rotationTimer = null;
   }
+}
+
+/** Stop rotation on shutdown so no tick can touch a destroyed client. */
+export function stopBotStatusRotation() {
+  stopRotationTimer();
 }
 
 /** Schedule the next switch after the *current* message's own interval. */
@@ -178,7 +184,7 @@ export function resetBotStatus() {
   db.prepare(`DELETE FROM botStatusMessages`).run();
   db.prepare(`DELETE FROM botStatus WHERE id = 1`).run();
 
-  client.user?.setPresence({ activities: [] });
+  safeSetPresence(client.user, { activities: [] });
 }
 
 /** Load the configured rotation on boot and start cycling. */
@@ -188,7 +194,7 @@ export function loadBotStatusOnBoot() {
   if (rotation.length === 0) {
     // Nothing configured — keep the presence empty so a /status remove
     // stays removed across restarts (no fallback to a default status).
-    client.user?.setPresence({ activities: [] });
+    safeSetPresence(client.user, { activities: [] });
     return;
   }
 

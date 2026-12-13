@@ -5,6 +5,7 @@ import { initErrorHandler, reportError } from "./lib/errorReporter";
 import { errorCode } from "./lib/errorMessage";
 import { loadCommands } from "./commands";
 import { loadEvents } from "./events";
+import { stopBotStatusRotation } from "./lib/presenceManager";
 
 // ─── Global crash safety net ────────────────────────────────────────────────
 // A long-running bot on a flaky network must not die from a single unhandled
@@ -51,6 +52,7 @@ function shutdown() {
   shuttingDown = true;
   logger.info("Shutting down...");
   try {
+    stopBotStatusRotation();
     client.destroy();
   } catch {
     // ignore
