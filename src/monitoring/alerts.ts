@@ -32,7 +32,7 @@ function createTimestamp() {
   return `<t:${Math.floor(Date.now() / 1000)}:f>`;
 }
 
-export function createRobloxUpdateContainer(
+function createRobloxUpdateContainer(
   type: "live" | "pre" | "revert",
   hash: string,
   robloxChannel: string = "LIVE",

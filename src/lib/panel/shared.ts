@@ -39,7 +39,7 @@ export type PanelMessageChannel = Extract<TextBasedChannel, { messages: unknown 
  * Returns null for a channel that is gone, is not text-based, or has no
  * message manager (a voice channel, for example).
  */
-export function panelChannel(channel: Channel | null | undefined): PanelMessageChannel | null {
+function panelChannel(channel: Channel | null | undefined): PanelMessageChannel | null {
   if (!channel || !channel.isTextBased() || !("messages" in channel)) return null;
   return channel;
 }

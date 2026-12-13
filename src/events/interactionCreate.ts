@@ -4,8 +4,8 @@ import {
   handlePanelButton,
   handlePanelModal,
   handlePanelSelect,
-  type PanelSelectInteraction,
 } from "./interactionCreate/panel";
+import type { PanelSelectInteraction } from "../lib/panel/select";
 import { handleVerifyButton, handleVerifyModal } from "./interactionCreate/verify";
 
 export const name = Events.InteractionCreate;

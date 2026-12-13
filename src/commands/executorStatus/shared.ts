@@ -20,7 +20,7 @@ import {
 export type OptionChannel = GuildBasedChannel | APIInteractionDataResolvedChannel;
 
 /** A parsed `interval` option, or the reply to send when the value is invalid. */
-export type IntervalResult =
+type IntervalResult =
   | { ok: true; ms: number }
   | { ok: false; content: string };
 
@@ -30,7 +30,7 @@ export type IntervalResult =
  * The caller decides what an absent option means: `track add` falls back to
  * the default interval, `track edit` leaves the stored value untouched.
  */
-export function validateInterval(raw: string): IntervalResult {
+function validateInterval(raw: string): IntervalResult {
   const parsed = parseIntervalToMs(raw);
   if (parsed === null) {
     return {

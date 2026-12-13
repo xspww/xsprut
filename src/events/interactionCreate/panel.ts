@@ -1,10 +1,7 @@
 import {
   MessageFlags,
   type ButtonInteraction,
-  type ChannelSelectMenuInteraction,
   type ModalSubmitInteraction,
-  type RoleSelectMenuInteraction,
-  type StringSelectMenuInteraction,
 } from "discord.js";
 import logger from "../../lib/logger";
 import {
@@ -12,13 +9,9 @@ import {
   handlePanelModal as runPanelModal,
   handlePanelSelect as runPanelSelect,
 } from "../../lib/panel";
+import type { PanelSelectInteraction } from "../../lib/panel/select";
 
 /** The panel's own components — buttons, select menus and modals. */
-
-export type PanelSelectInteraction =
-  | StringSelectMenuInteraction
-  | RoleSelectMenuInteraction
-  | ChannelSelectMenuInteraction;
 
 /** Panel buttons. */
 export async function handlePanelButton(interaction: ButtonInteraction): Promise<void> {

@@ -151,7 +151,7 @@ const lastRevertAlertAt = new Map<string, number>();
 
 // Returns true when a hash was obtained (detection ran), false when the
 // channel was unreachable and the check was skipped.
-export async function checkChannel(channel: RobloxChannel): Promise<boolean> {
+async function checkChannel(channel: RobloxChannel): Promise<boolean> {
   // Single source of truth for the primary fetch (see lib/robloxVersion.ts).
   // fetchRobloxPrimary never throws — null means unreachable. Fresh fetch
   // (no cache): the monitor must see every new hash within one 10s tick.

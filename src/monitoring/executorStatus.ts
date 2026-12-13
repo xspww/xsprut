@@ -32,7 +32,7 @@ export {
   updateBotChatChannels,
   updateExecutorChatStatusChannels,
 } from "./executorStatus/namedChannels";
-export { forceRefreshEmbeds } from "./executorStatus/embedStatus";
+export { forceRefreshEmbeds, startEmbedStatusScheduler } from "./executorStatus/embedStatus";
 
 const CHECK_INTERVAL_MS = 60_000;
 
