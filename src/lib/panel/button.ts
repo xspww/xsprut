@@ -7,14 +7,17 @@ import {
   ModalBuilder,
   SeparatorBuilder,
   TextDisplayBuilder,
-  TextInputBuilder,
-  TextInputStyle,
   type ButtonInteraction,
 } from "discord.js";
 import db from "../db";
 import logger from "../logger";
 import { getProtectedRoom, invalidateProtectedRoom } from "../dbCache";
-import { disableVerificationConfig, getVerificationConfig, updatePanelMessageId } from "../verifyManager";
+import {
+  deleteInviteCodesForGuild,
+  disableVerificationConfig,
+  getVerificationConfig,
+  updatePanelMessageId,
+} from "../verifyManager";
 import { deleteLocalPanelImage, panelImageFilesForPost } from "../panelImage";
 import { buildProtectRoomNoticeComponents, type ProtectAction } from "../protectRoom";
 import {
@@ -26,7 +29,16 @@ import {
   buildVerifyPublicContainer,
   buildVerifyPanel,
 } from "./builders";
-import { deny, isAdmin, panelChannel, type PanelMessageChannel, type ProtectedRoomRow } from "./shared";
+import {
+  deleteMessageQuietly,
+  deny,
+  fetchPanelChannel,
+  isAdmin,
+  textInputRow,
+  updatePanel,
+  type PanelMessageChannel,
+  type ProtectedRoomRow,
+} from "./shared";
 
 /** The panel's buttons. */
 
@@ -63,7 +75,7 @@ async function handleNavigationButton(
 ): Promise<boolean> {
   // Main menu
   if (customId === "panel:main" || customId === "panel:back") {
-    await interaction.update({ components: [buildMainMenu()], flags: MessageFlags.IsComponentsV2 });
+    await updatePanel(interaction, buildMainMenu());
     return true;
   }
 
@@ -84,21 +96,21 @@ async function handleRefreshButton(
   customId: string,
 ): Promise<boolean> {
   if (customId === "panel:refresh") {
-    await interaction.update({ components: [buildMainMenu()], flags: MessageFlags.IsComponentsV2 });
+    await updatePanel(interaction, buildMainMenu());
     return true;
   }
   if (customId === "panel:refresh:verify") {
-    await interaction.update({ components: [buildVerifyPanel(guildId)], flags: MessageFlags.IsComponentsV2 });
+    await updatePanel(interaction, buildVerifyPanel(guildId));
     return true;
   }
   if (customId.startsWith("panel:refresh:protect")) {
     const parts = customId.split(":");
-    const ch = parts[3] || null;
-    await interaction.update({ components: [await buildProtectPanel(guildId, ch)], flags: MessageFlags.IsComponentsV2 });
+    const channelId = parts[3] || null;
+    await updatePanel(interaction, await buildProtectPanel(guildId, channelId));
     return true;
   }
   if (customId === "panel:refresh:status") {
-    await interaction.update({ components: [buildStatusPanel(guildId)], flags: MessageFlags.IsComponentsV2 });
+    await updatePanel(interaction, buildStatusPanel(guildId));
     return true;
   }
   return false;
@@ -115,22 +127,22 @@ async function handleCategoryButton(
   customId: string,
 ): Promise<boolean> {
   if (customId === "panel:verify") {
-    await interaction.update({ components: [buildVerifyPanel(guildId)], flags: MessageFlags.IsComponentsV2 });
+    await updatePanel(interaction, buildVerifyPanel(guildId));
     return true;
   }
   if (customId === "panel:protect") {
     const channelId = interaction.channelId;
-    await interaction.update({ components: [await buildProtectPanel(guildId, channelId)], flags: MessageFlags.IsComponentsV2 });
+    await updatePanel(interaction, await buildProtectPanel(guildId, channelId));
     return true;
   }
   if (customId === "panel:status") {
-    await interaction.update({ components: [buildStatusPanel(guildId)], flags: MessageFlags.IsComponentsV2 });
+    await updatePanel(interaction, buildStatusPanel(guildId));
     return true;
   }
 
   const info = COMING_SOON_PANELS[customId];
   if (info) {
-    await interaction.update({ components: [buildComingSoonPanel(info.title, info.hint)], flags: MessageFlags.IsComponentsV2 });
+    await updatePanel(interaction, buildComingSoonPanel(info.title, info.hint));
     return true;
   }
   return false;
@@ -166,7 +178,7 @@ async function handleVerifyButton(
     return true;
   }
   if (customId === "panel:verify:disable") {
-    await interaction.update({ components: [buildVerifyDisableConfirm()], flags: MessageFlags.IsComponentsV2 });
+    await updatePanel(interaction, buildVerifyDisableConfirm());
     return true;
   }
   if (customId === "panel:verify:disable:confirm") {
@@ -176,21 +188,36 @@ async function handleVerifyButton(
   return false;
 }
 
-/** The "turn verification off" confirmation card. */
-function buildVerifyDisableConfirm() {
+/** A red confirmation card with confirm/cancel buttons. */
+function buildConfirmPanel(options: {
+  title: string;
+  body: string;
+  confirmCustomId: string;
+  cancelCustomId: string;
+}) {
   const container = new ContainerBuilder().setAccentColor(0xef4444);
   container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent("# ⛔ ยืนยันการปิด Verification"),
-    new TextDisplayBuilder().setContent("ระบบ verification จะถูกปิด แต่ config จะยังอยู่ (เปิดใหม่ได้)"),
+    new TextDisplayBuilder().setContent(options.title),
+    new TextDisplayBuilder().setContent(options.body),
   );
   container.addSeparatorComponents(new SeparatorBuilder());
   container.addActionRowComponents(
     new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId("panel:verify:disable:confirm").setLabel("✅ ยืนยันปิด").setStyle(ButtonStyle.Danger),
-      new ButtonBuilder().setCustomId("panel:verify").setLabel("❌ ยกเลิก").setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(options.confirmCustomId).setLabel("✅ ยืนยันปิด").setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId(options.cancelCustomId).setLabel("❌ ยกเลิก").setStyle(ButtonStyle.Secondary),
     ),
   );
   return container;
+}
+
+/** The "turn verification off" confirmation card. */
+function buildVerifyDisableConfirm() {
+  return buildConfirmPanel({
+    title: "# ⛔ ยืนยันการปิด Verification",
+    body: "ระบบ verification จะถูกปิด แต่ config จะยังอยู่ (เปิดใหม่ได้)",
+    confirmCustomId: "panel:verify:disable:confirm",
+    cancelCustomId: "panel:verify",
+  });
 }
 
 /** Delete the old public panel message and post a fresh one. */
@@ -200,19 +227,12 @@ async function repostVerifyPanel(interaction: ButtonInteraction, guildId: string
     await interaction.reply({ content: "❌ ยังไม่ได้ตั้งค่า", flags: MessageFlags.Ephemeral });
     return;
   }
-  const fetched = await interaction.client.channels.fetch(cfg.channelId).catch(() => null);
-  const channel = panelChannel(fetched);
+  const channel = await fetchPanelChannel(interaction.client, cfg.channelId);
   if (!channel?.isSendable()) {
     await interaction.reply({ content: "❌ ไม่สามารถส่งข้อความได้", flags: MessageFlags.Ephemeral });
     return;
   }
-  if (cfg.panelMessageId) {
-    try {
-      await channel.messages.delete(cfg.panelMessageId);
-    } catch {
-      /* ignore */
-    }
-  }
+  await deleteMessageQuietly(channel, cfg.panelMessageId);
   const newContainer = buildVerifyPublicContainer({
     embedTitle: cfg.embedTitle,
     embedDescription: cfg.embedDescription,
@@ -237,20 +257,12 @@ async function repostVerifyPanel(interaction: ButtonInteraction, guildId: string
 async function disableVerify(interaction: ButtonInteraction, guildId: string) {
   const cfg = getVerificationConfig(guildId);
   if (cfg?.panelMessageId && cfg.channelId) {
-    const fetched = await interaction.client.channels.fetch(cfg.channelId).catch(() => null);
-    const channel = panelChannel(fetched);
-    if (channel) {
-      try {
-        await channel.messages.delete(cfg.panelMessageId);
-      } catch {
-        /* ignore */
-      }
-    }
+    const channel = await fetchPanelChannel(interaction.client, cfg.channelId);
+    await deleteMessageQuietly(channel, cfg.panelMessageId);
   }
   disableVerificationConfig(guildId);
-  const { deleteInviteCodesForGuild } = await import("../verifyManager.js");
   deleteInviteCodesForGuild(guildId);
-  await interaction.update({ components: [buildVerifyPanel(guildId)], flags: MessageFlags.IsComponentsV2 });
+  await updatePanel(interaction, buildVerifyPanel(guildId));
   await interaction.followUp({ content: "✅ Verification ถูกปิดแล้ว", flags: MessageFlags.Ephemeral });
 }
 
@@ -282,10 +294,7 @@ async function handleProtectButton(
       await disableProtectRoom(interaction, guildId, action.channelId);
       return true;
     case "disable":
-      await interaction.update({
-        components: [buildProtectDisableConfirm(action.channelId)],
-        flags: MessageFlags.IsComponentsV2,
-      });
+      await updatePanel(interaction, buildProtectDisableConfirm(action.channelId));
       return true;
     case "repost":
       await repostProtectNotice(interaction, guildId, action.channelId);
@@ -338,34 +347,24 @@ async function showProtectBannerModal(interaction: ButtonInteraction, channelId:
     .setCustomId(`panel:protect:edit:modal:${channelId}`)
     .setTitle("Edit Protected Room Banner");
   modal.addComponents(
-    new ActionRowBuilder<TextInputBuilder>().addComponents(
-      new TextInputBuilder()
-        .setCustomId("banner")
-        .setLabel("Banner URL (หรือ 'clear')")
-        .setStyle(TextInputStyle.Short)
-        .setRequired(false)
-        .setMaxLength(500)
-        .setValue(""),
-    ),
+    textInputRow({
+      customId: "banner",
+      label: "Banner URL (หรือ 'clear')",
+      required: false,
+      maxLength: 500,
+    }),
   );
   await interaction.showModal(modal);
 }
 
 /** The "turn the protected room off" confirmation card. */
 function buildProtectDisableConfirm(channelId: string) {
-  const container = new ContainerBuilder().setAccentColor(0xef4444);
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent("# ⛔ ยืนยันการปิด Protected Room"),
-    new TextDisplayBuilder().setContent(`Channel <#${channelId}> จะถูกยกเลิกการป้องกัน`),
-  );
-  container.addSeparatorComponents(new SeparatorBuilder());
-  container.addActionRowComponents(
-    new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId(`panel:protect:disable:confirm:${channelId}`).setLabel("✅ ยืนยันปิด").setStyle(ButtonStyle.Danger),
-      new ButtonBuilder().setCustomId(`panel:refresh:protect:${channelId}`).setLabel("❌ ยกเลิก").setStyle(ButtonStyle.Secondary),
-    ),
-  );
-  return container;
+  return buildConfirmPanel({
+    title: "# ⛔ ยืนยันการปิด Protected Room",
+    body: `Channel <#${channelId}> จะถูกยกเลิกการป้องกัน`,
+    confirmCustomId: `panel:protect:disable:confirm:${channelId}`,
+    cancelCustomId: `panel:refresh:protect:${channelId}`,
+  });
 }
 
 /** Flip a protected room between ban and timeout, and repaint the notice. */
@@ -388,41 +387,29 @@ async function switchProtectAction(
   invalidateProtectedRoom(guildId, channelId);
 
   // Re-post notice with new action
-  const fetched = await interaction.client.channels.fetch(channelId).catch(() => null);
-  const channel = panelChannel(fetched);
+  const channel = await fetchPanelChannel(interaction.client, channelId);
   if (channel?.isSendable()) {
-    if (room.noticeMessageId) {
-      try {
-        await channel.messages.delete(room.noticeMessageId);
-      } catch {
-        /* ignore */
-      }
-    }
+    await deleteMessageQuietly(channel, room.noticeMessageId);
     try {
       const fresh = db
         .prepare(`SELECT actionCount, imageUrl FROM protectedRooms WHERE guildId = ? AND channelId = ?`)
         .get(guildId, channelId) as { actionCount: number; imageUrl: string | null } | undefined;
       const imageUrl = fresh?.imageUrl ?? room.imageUrl;
-      const msg = await channel.send({
-        components: buildProtectRoomNoticeComponents(newAction, fresh?.actionCount ?? 0, imageUrl),
-        files: panelImageFilesForPost(imageUrl),
-        flags: MessageFlags.IsComponentsV2,
-      });
-      db.prepare(`UPDATE protectedRooms SET noticeMessageId = ? WHERE guildId = ? AND channelId = ?`).run(
-        msg.id,
-        guildId,
-        channelId,
-      );
-      invalidateProtectedRoom(guildId, channelId);
+      const newId = await sendProtectNotice(channel, newAction, fresh?.actionCount ?? 0, imageUrl);
+      if (newId) {
+        db.prepare(`UPDATE protectedRooms SET noticeMessageId = ? WHERE guildId = ? AND channelId = ?`).run(
+          newId,
+          guildId,
+          channelId,
+        );
+        invalidateProtectedRoom(guildId, channelId);
+      }
     } catch (e) {
       logger.warn(`[PANEL] re-post after action switch failed: ${e}`);
     }
   }
 
-  await interaction.update({
-    components: [await buildProtectPanel(guildId, channelId)],
-    flags: MessageFlags.IsComponentsV2,
-  });
+  await updatePanel(interaction, await buildProtectPanel(guildId, channelId));
 }
 
 /** Open the modal that asks for the timeout duration in minutes. */
@@ -437,15 +424,13 @@ async function openTimeoutModal(
     .setCustomId(`panel:protect:timeout:modal:${channelId}`)
     .setTitle("Set Timeout Duration");
   modal.addComponents(
-    new ActionRowBuilder<TextInputBuilder>().addComponents(
-      new TextInputBuilder()
-        .setCustomId("minutes")
-        .setLabel("Timeout (นาที)")
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-        .setMaxLength(6)
-        .setValue(String(currentMin)),
-    ),
+    textInputRow({
+      customId: "minutes",
+      label: "Timeout (นาที)",
+      required: true,
+      maxLength: 6,
+      value: String(currentMin),
+    }),
   );
   await interaction.showModal(modal);
 }
@@ -460,23 +445,13 @@ async function disableProtectRoom(
     .prepare(`SELECT noticeMessageId, imageUrl FROM protectedRooms WHERE guildId = ? AND channelId = ?`)
     .get(guildId, channelId) as { noticeMessageId: string | null; imageUrl: string | null } | undefined;
   if (existing?.noticeMessageId) {
-    const fetched = await interaction.client.channels.fetch(channelId).catch(() => null);
-    const channel = panelChannel(fetched);
-    if (channel) {
-      try {
-        await channel.messages.delete(existing.noticeMessageId);
-      } catch {
-        /* ignore */
-      }
-    }
+    const channel = await fetchPanelChannel(interaction.client, channelId);
+    await deleteMessageQuietly(channel, existing.noticeMessageId);
   }
   db.prepare(`DELETE FROM protectedRooms WHERE guildId = ? AND channelId = ?`).run(guildId, channelId);
   invalidateProtectedRoom(guildId, channelId);
   if (existing?.imageUrl) deleteLocalPanelImage(existing.imageUrl);
-  await interaction.update({
-    components: [await buildProtectPanel(guildId)],
-    flags: MessageFlags.IsComponentsV2,
-  });
+  await updatePanel(interaction, await buildProtectPanel(guildId));
   await interaction.followUp({ content: "✅ Protected room ถูกปิดแล้ว", flags: MessageFlags.Ephemeral });
 }
 
@@ -491,21 +466,14 @@ async function repostProtectNotice(
     await interaction.reply({ content: "❌ ไม่พบ protected room", flags: MessageFlags.Ephemeral });
     return;
   }
-  const fetched = await interaction.client.channels.fetch(channelId).catch(() => null);
-  const channel = panelChannel(fetched);
+  const channel = await fetchPanelChannel(interaction.client, channelId);
   if (!channel?.isSendable()) {
     await interaction.reply({ content: "❌ ไม่สามารถส่งข้อความได้", flags: MessageFlags.Ephemeral });
     return;
   }
 
   // delete old notice
-  if (room.noticeMessageId) {
-    try {
-      await channel.messages.delete(room.noticeMessageId);
-    } catch {
-      /* ignore */
-    }
-  }
+  await deleteMessageQuietly(channel, room.noticeMessageId);
   const newId = await sendProtectNotice(channel, room.actionType, room.actionCount ?? 0, room.imageUrl);
   if (newId) {
     db.prepare(`UPDATE protectedRooms SET noticeMessageId = ? WHERE guildId = ? AND channelId = ?`).run(
@@ -536,7 +504,8 @@ async function sendProtectNotice(
       flags: MessageFlags.IsComponentsV2,
     });
     return msg.id;
-  } catch {
+  } catch (error) {
+    logger.warn("[PANEL] failed to post protect notice:", error);
     return null;
   }
 }

@@ -1,8 +1,14 @@
 import {
+  ActionRowBuilder,
   MessageFlags,
   PermissionFlagsBits,
+  TextInputBuilder,
+  TextInputStyle,
   type Channel,
+  type Client,
+  type ContainerBuilder,
   type InteractionReplyOptions,
+  type InteractionUpdateOptions,
   type TextBasedChannel,
 } from "discord.js";
 
@@ -36,6 +42,58 @@ export type PanelMessageChannel = Extract<TextBasedChannel, { messages: unknown 
 export function panelChannel(channel: Channel | null | undefined): PanelMessageChannel | null {
   if (!channel || !channel.isTextBased() || !("messages" in channel)) return null;
   return channel;
+}
+
+/**
+ * Fetch a channel by id and narrow it to a panel-usable one.
+ * Returns null when the fetch fails or the channel cannot hold messages.
+ */
+export async function fetchPanelChannel(
+  client: Client,
+  channelId: string,
+): Promise<PanelMessageChannel | null> {
+  const fetched = await client.channels.fetch(channelId).catch(() => null);
+  return panelChannel(fetched);
+}
+
+/** Delete a message, ignoring failures (already gone, missing permission, …). */
+export async function deleteMessageQuietly(
+  channel: PanelMessageChannel | null,
+  messageId: string | null | undefined,
+): Promise<void> {
+  if (!channel || !messageId) return;
+  try {
+    await channel.messages.delete(messageId);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Repaint the panel message behind a button/select interaction. */
+export async function updatePanel(
+  interaction: { update: (options: InteractionUpdateOptions) => Promise<unknown> },
+  container: ContainerBuilder,
+): Promise<void> {
+  await interaction.update({ components: [container], flags: MessageFlags.IsComponentsV2 });
+}
+
+/** One text-input row for a panel modal. */
+export function textInputRow(options: {
+  customId: string;
+  label: string;
+  required: boolean;
+  maxLength?: number;
+  value?: string;
+  style?: TextInputStyle;
+}): ActionRowBuilder<TextInputBuilder> {
+  const input = new TextInputBuilder()
+    .setCustomId(options.customId)
+    .setLabel(options.label)
+    .setStyle(options.style ?? TextInputStyle.Short)
+    .setRequired(options.required);
+  if (options.maxLength !== undefined) input.setMaxLength(options.maxLength);
+  if (options.value !== undefined) input.setValue(options.value);
+  return new ActionRowBuilder<TextInputBuilder>().addComponents(input);
 }
 
 /** The protected-room row the panel reads and writes. */

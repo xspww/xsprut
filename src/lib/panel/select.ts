@@ -4,11 +4,17 @@ import {
   type RoleSelectMenuInteraction,
   type StringSelectMenuInteraction,
 } from "discord.js";
-import { getVerificationConfig, updatePanelMessageId, type VerificationMode } from "../verifyManager";
+import {
+  deleteInviteCodesForGuild,
+  getVerificationConfig,
+  saveVerificationConfig,
+  updatePanelMessageId,
+  type VerificationMode,
+} from "../verifyManager";
 import logger from "../logger";
 import { panelImageFilesForPost } from "../panelImage";
 import { buildVerifyPanel, buildProtectPanel, buildVerifyPublicContainer } from "./builders";
-import { deny, isAdmin, panelChannel } from "./shared";
+import { deleteMessageQuietly, deny, fetchPanelChannel, isAdmin, updatePanel } from "./shared";
 
 /** The select menus of the panel: string, role and channel pickers. */
 
@@ -33,7 +39,7 @@ export async function handlePanelSelect(interaction: PanelSelectInteraction) {
   // ── Protect room select ──
   if (customId === "panel:protect:select") {
     const selected = interaction.values?.[0];
-    await interaction.update({ components: [await buildProtectPanel(guildId, selected)], flags: MessageFlags.IsComponentsV2 });
+    await updatePanel(interaction, await buildProtectPanel(guildId, selected));
     return;
   }
 
@@ -74,7 +80,6 @@ async function applyVerifiedRole(
     await interaction.reply({ content: "❌ ยังไม่ได้ตั้งค่า", flags: MessageFlags.Ephemeral });
     return;
   }
-  const { saveVerificationConfig } = await import("../verifyManager.js");
   saveVerificationConfig({
     guildId,
     channelId: cfg.channelId,
@@ -87,7 +92,7 @@ async function applyVerifiedRole(
     verificationMode: cfg.verificationMode,
     createdAt: cfg.createdAt,
   });
-  await interaction.update({ components: [buildVerifyPanel(guildId)], flags: MessageFlags.IsComponentsV2 });
+  await updatePanel(interaction, buildVerifyPanel(guildId));
 }
 
 /** Switch the verification mode and re-post the public panel message. */
@@ -104,10 +109,8 @@ async function applyVerifyMode(
 
   // Invalidate invite codes if switching away from code mode
   if (mode !== "code") {
-    const { deleteInviteCodesForGuild } = await import("../verifyManager.js");
     deleteInviteCodesForGuild(guildId);
   }
-  const { saveVerificationConfig } = await import("../verifyManager.js");
   saveVerificationConfig({
     guildId,
     channelId: cfg.channelId,
@@ -123,14 +126,9 @@ async function applyVerifyMode(
 
   // Re-post public panel if mode changed (button label depends on mode)
   if (cfg.panelMessageId && cfg.channelId) {
-    const fetched = await interaction.client.channels.fetch(cfg.channelId).catch(() => null);
-    const channel = panelChannel(fetched);
+    const channel = await fetchPanelChannel(interaction.client, cfg.channelId);
     if (channel?.isSendable()) {
-      try {
-        await channel.messages.delete(cfg.panelMessageId);
-      } catch {
-        /* ignore */
-      }
+      await deleteMessageQuietly(channel, cfg.panelMessageId);
       const newContainer = buildVerifyPublicContainer({
         embedTitle: cfg.embedTitle,
         embedDescription: cfg.embedDescription,
@@ -150,7 +148,7 @@ async function applyVerifyMode(
     }
   }
 
-  await interaction.update({ components: [buildVerifyPanel(guildId)], flags: MessageFlags.IsComponentsV2 });
+  await updatePanel(interaction, buildVerifyPanel(guildId));
 }
 
 /** Move the public panel message to another channel. */
@@ -171,7 +169,6 @@ async function applyVerifyChannel(
     return;
   }
   const oldChannelId = cfg.channelId;
-  const { saveVerificationConfig } = await import("../verifyManager.js");
   saveVerificationConfig({
     guildId,
     channelId,
@@ -187,17 +184,10 @@ async function applyVerifyChannel(
 
   // If channel changed, delete old panel message (user can Re-post to new channel)
   if (oldChannelId !== channelId && cfg.panelMessageId) {
-    const fetched = await interaction.client.channels.fetch(oldChannelId).catch(() => null);
-    const oldChannel = panelChannel(fetched);
-    if (oldChannel) {
-      try {
-        await oldChannel.messages.delete(cfg.panelMessageId);
-      } catch {
-        /* ignore */
-      }
-    }
+    const oldChannel = await fetchPanelChannel(interaction.client, oldChannelId);
+    await deleteMessageQuietly(oldChannel, cfg.panelMessageId);
     updatePanelMessageId(guildId, null);
   }
 
-  await interaction.update({ components: [buildVerifyPanel(guildId)], flags: MessageFlags.IsComponentsV2 });
+  await updatePanel(interaction, buildVerifyPanel(guildId));
 }

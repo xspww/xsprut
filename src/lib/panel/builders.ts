@@ -12,7 +12,6 @@ import {
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
   TextDisplayBuilder,
-  TextInputBuilder,
   TextInputStyle,
 } from "discord.js";
 import db from "../db";
@@ -20,9 +19,37 @@ import { getProtectedRoom } from "../dbCache";
 import { getVerificationConfig, type VerificationMode } from "../verifyManager";
 import { panelImageDisplayUrl } from "../panelImage";
 import { PROTECT_ACTION_META, type ProtectAction } from "../protectRoom";
-import type { ProtectedRoomRow } from "./shared";
+import { textInputRow, type ProtectedRoomRow } from "./shared";
 
 /** The containers and modals the panel renders. */
+
+// ─── Shared panel chrome ────────────────────────────────────────────────────
+
+/** Separator + "Powered by" footer that closes a panel page. */
+function addPanelFooter(container: ContainerBuilder) {
+  addPanelFooter(container);
+}
+
+/** The Back (+ optional Refresh) button row most panel pages end with. */
+function addBackButtonRow(container: ContainerBuilder, refreshCustomId?: string) {
+  const buttons = [
+    new ButtonBuilder()
+      .setCustomId("panel:back")
+      .setLabel("⬅️ Back")
+      .setStyle(ButtonStyle.Secondary),
+  ];
+  if (refreshCustomId) {
+    buttons.push(
+      new ButtonBuilder()
+        .setCustomId(refreshCustomId)
+        .setLabel("🔄 Refresh")
+        .setStyle(ButtonStyle.Secondary),
+    );
+  }
+  container.addActionRowComponents(
+    new ActionRowBuilder<ButtonBuilder>().addComponents(...buttons),
+  );
+}
 
 // ─── Main menu ──────────────────────────────────────────────────────────────
 export function buildMainMenu() {
@@ -48,10 +75,7 @@ export function buildMainMenu() {
       new ButtonBuilder().setCustomId("panel:cleanup").setLabel("🧹 Cleanup").setStyle(ButtonStyle.Secondary),
     ),
   );
-  container.addSeparatorComponents(new SeparatorBuilder());
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent("-# Powered by xspww"),
-  );
+  addPanelFooter(container);
   return container;
 }
 
@@ -102,11 +126,7 @@ export function buildVerifyPanel(guildId: string) {
       new TextDisplayBuilder().setContent("❌ ยังไม่ได้ตั้งค่า — ใช้ `/verify setup` หรือกดปุ่มด้านล่าง"),
     );
     container.addSeparatorComponents(new SeparatorBuilder());
-    container.addActionRowComponents(
-      new ActionRowBuilder<ButtonBuilder>().addComponents(
-        new ButtonBuilder().setCustomId("panel:back").setLabel("⬅️ Back").setStyle(ButtonStyle.Secondary),
-      ),
-    );
+    addBackButtonRow(container);
     return container;
   }
 
@@ -134,16 +154,8 @@ export function buildVerifyPanel(guildId: string) {
 
   addVerifySelectors(container, cfg.verificationMode);
 
-  container.addActionRowComponents(
-    new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId("panel:back").setLabel("⬅️ Back").setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId("panel:refresh:verify").setLabel("🔄 Refresh").setStyle(ButtonStyle.Secondary),
-    ),
-  );
-  container.addSeparatorComponents(new SeparatorBuilder());
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent("-# Powered by xspww"),
-  );
+  addBackButtonRow(container, "panel:refresh:verify");
+  addPanelFooter(container);
   return container;
 }
 
@@ -204,13 +216,8 @@ export async function buildProtectPanel(guildId: string, channelId?: string | nu
       new TextDisplayBuilder().setContent("ยังไม่มี protected room — ใช้ `/protectroom setup` ใน channel ที่ต้องการ"),
     );
     container.addSeparatorComponents(new SeparatorBuilder());
-    container.addActionRowComponents(
-      new ActionRowBuilder<ButtonBuilder>().addComponents(
-        new ButtonBuilder().setCustomId("panel:back").setLabel("⬅️ Back").setStyle(ButtonStyle.Secondary),
-      ),
-    );
-    container.addSeparatorComponents(new SeparatorBuilder());
-    container.addTextDisplayComponents(new TextDisplayBuilder().setContent("-# Powered by xspww"));
+    addBackButtonRow(container);
+    addPanelFooter(container);
     return container;
   }
 
@@ -224,14 +231,8 @@ export async function buildProtectPanel(guildId: string, channelId?: string | nu
       new TextDisplayBuilder().setContent("เลือก channel จาก dropdown ด้านบน หรือใช้ `/protectroom setup`"),
     );
     container.addSeparatorComponents(new SeparatorBuilder());
-    container.addActionRowComponents(
-      new ActionRowBuilder<ButtonBuilder>().addComponents(
-        new ButtonBuilder().setCustomId("panel:back").setLabel("⬅️ Back").setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId("panel:refresh:protect").setLabel("🔄 Refresh").setStyle(ButtonStyle.Secondary),
-      ),
-    );
-    container.addSeparatorComponents(new SeparatorBuilder());
-    container.addTextDisplayComponents(new TextDisplayBuilder().setContent("-# Powered by xspww"));
+    addBackButtonRow(container, "panel:refresh:protect");
+    addPanelFooter(container);
     return container;
   }
 
@@ -266,13 +267,13 @@ function addProtectRoomSelector(
     .setCustomId("panel:protect:select")
     .setPlaceholder("เลือก protected room channel");
   const shown = rooms.slice(0, 25);
-  for (const r of shown) {
-    const name = nameMap.get(r.channelId) ?? r.channelId;
+  for (const room of shown) {
+    const name = nameMap.get(room.channelId) ?? room.channelId;
     select.addOptions(
       new StringSelectMenuOptionBuilder()
         .setLabel(`#${name}`.slice(0, 100))
-        .setValue(r.channelId)
-        .setDefault(r.channelId === channelId),
+        .setValue(room.channelId)
+        .setDefault(room.channelId === channelId),
     );
   }
   if (rooms.length > 25) {
@@ -319,10 +320,7 @@ function addProtectRoomDetails(
       new ButtonBuilder().setCustomId(`panel:refresh:protect:${channelId}`).setLabel("🔄 Refresh").setStyle(ButtonStyle.Secondary),
     ),
   );
-  container.addSeparatorComponents(new SeparatorBuilder());
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent("-# Powered by xspww"),
-  );
+  addPanelFooter(container);
 }
 
 // ─── Status panel (overview) ─────────────────────────────────────────────────
@@ -332,9 +330,9 @@ export function buildStatusPanel(guildId: string) {
     new TextDisplayBuilder().setContent("# 📊 Server Status"),
   );
 
-  const vcfg = getVerificationConfig(guildId);
-  const vLine = vcfg
-    ? `🔐 Verification: ✅ เปิด (${vcfg.verificationMode})`
+  const cfg = getVerificationConfig(guildId);
+  const vLine = cfg
+    ? `🔐 Verification: ✅ เปิด (${cfg.verificationMode})`
     : "🔐 Verification: ❌ ปิด";
 
   const protectedCount = countRows(`SELECT COUNT(*) AS c FROM protectedRooms WHERE guildId = ?`, guildId);
@@ -350,16 +348,8 @@ export function buildStatusPanel(guildId: string) {
     ),
   );
   container.addSeparatorComponents(new SeparatorBuilder());
-  container.addActionRowComponents(
-    new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId("panel:back").setLabel("⬅️ Back").setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId("panel:refresh:status").setLabel("🔄 Refresh").setStyle(ButtonStyle.Secondary),
-    ),
-  );
-  container.addSeparatorComponents(new SeparatorBuilder());
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent("-# Powered by xspww"),
-  );
+  addBackButtonRow(container, "panel:refresh:status");
+  addPanelFooter(container);
   return container;
 }
 
@@ -387,10 +377,7 @@ export function buildComingSoonPanel(title: string, hint?: string) {
       new ButtonBuilder().setCustomId("panel:back").setLabel("⬅️ Back").setStyle(ButtonStyle.Secondary),
     ),
   );
-  container.addSeparatorComponents(new SeparatorBuilder());
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent("-# Powered by xspww"),
-  );
+  addPanelFooter(container);
   return container;
 }
 
@@ -401,51 +388,42 @@ export function buildVerifyEditModal(cfg: ReturnType<typeof getVerificationConfi
     .setTitle("Edit Verification Panel");
 
   modal.addComponents(
-    new ActionRowBuilder<TextInputBuilder>().addComponents(
-      new TextInputBuilder()
-        .setCustomId("title")
-        .setLabel("Panel title")
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-        .setMaxLength(100)
-        .setValue(cfg?.embedTitle ?? "Verify yourself"),
-    ),
-    new ActionRowBuilder<TextInputBuilder>().addComponents(
-      new TextInputBuilder()
-        .setCustomId("description")
-        .setLabel("Panel description")
-        .setStyle(TextInputStyle.Paragraph)
-        .setRequired(false)
-        .setMaxLength(500)
-        .setValue(cfg?.embedDescription ?? ""),
-    ),
-    new ActionRowBuilder<TextInputBuilder>().addComponents(
-      new TextInputBuilder()
-        .setCustomId("success")
-        .setLabel("Success message ({server})")
-        .setStyle(TextInputStyle.Short)
-        .setRequired(false)
-        .setMaxLength(200)
-        .setValue(cfg?.successMessage ?? "You're verified. Welcome to {server}!"),
-    ),
-    new ActionRowBuilder<TextInputBuilder>().addComponents(
-      new TextInputBuilder()
-        .setCustomId("banner")
-        .setLabel("Banner URL (หรือ 'clear')")
-        .setStyle(TextInputStyle.Short)
-        .setRequired(false)
-        .setMaxLength(500)
-        .setValue(cfg?.imageUrl ?? ""),
-    ),
-    new ActionRowBuilder<TextInputBuilder>().addComponents(
-      new TextInputBuilder()
-        .setCustomId("unverified")
-        .setLabel("Unverified role ID (หรือ 'clear')")
-        .setStyle(TextInputStyle.Short)
-        .setRequired(false)
-        .setMaxLength(30)
-        .setValue(cfg?.unverifiedRoleId ?? ""),
-    ),
+    textInputRow({
+      customId: "title",
+      label: "Panel title",
+      required: true,
+      maxLength: 100,
+      value: cfg?.embedTitle ?? "Verify yourself",
+    }),
+    textInputRow({
+      customId: "description",
+      label: "Panel description",
+      required: false,
+      maxLength: 500,
+      value: cfg?.embedDescription ?? "",
+      style: TextInputStyle.Paragraph,
+    }),
+    textInputRow({
+      customId: "success",
+      label: "Success message ({server})",
+      required: false,
+      maxLength: 200,
+      value: cfg?.successMessage ?? "You're verified. Welcome to {server}!",
+    }),
+    textInputRow({
+      customId: "banner",
+      label: "Banner URL (หรือ 'clear')",
+      required: false,
+      maxLength: 500,
+      value: cfg?.imageUrl ?? "",
+    }),
+    textInputRow({
+      customId: "unverified",
+      label: "Unverified role ID (หรือ 'clear')",
+      required: false,
+      maxLength: 30,
+      value: cfg?.unverifiedRoleId ?? "",
+    }),
   );
   return modal;
 }

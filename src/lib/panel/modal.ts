@@ -8,13 +8,20 @@ import logger from "../logger";
 import { getProtectedRoom, invalidateProtectedRoom } from "../dbCache";
 import {
   getVerificationConfig,
+  saveVerificationConfig,
   updatePanelMessageId,
   type VerificationConfig,
 } from "../verifyManager";
 import { deleteLocalPanelImage, panelImageFilesForPost } from "../panelImage";
 import { buildProtectRoomNoticeComponents, type ProtectAction } from "../protectRoom";
 import { buildProtectPanel, buildVerifyPublicContainer, buildVerifyPanel } from "./builders";
-import { deny, isAdmin, panelChannel, type ProtectedRoomRow } from "./shared";
+import {
+  deleteMessageQuietly,
+  deny,
+  fetchPanelChannel,
+  isAdmin,
+  type ProtectedRoomRow,
+} from "./shared";
 
 /** The panel's modals: the verification editor and the protected-room forms. */
 
@@ -79,7 +86,6 @@ async function saveVerifyEditModal(interaction: ModalSubmitInteraction, guildId:
   if (nextUnverified === undefined) return;
 
   // Save config (reuse saveVerificationConfig)
-  const { saveVerificationConfig } = await import("../verifyManager.js");
   saveVerificationConfig({
     guildId,
     channelId: cfg.channelId,
@@ -164,8 +170,7 @@ async function refreshPublicVerifyMessage(
   cfg: VerificationConfig,
   next: { title: string; description: string; imageUrl: string | null },
 ) {
-  const fetched = await interaction.client.channels.fetch(cfg.channelId).catch(() => null);
-  const channel = panelChannel(fetched);
+  const channel = await fetchPanelChannel(interaction.client, cfg.channelId);
   if (!channel?.isSendable()) return;
 
   const bannerChanged = next.imageUrl !== cfg.imageUrl;
@@ -284,17 +289,10 @@ async function repostProtectNotice(
   room: ProtectedRoomRow,
   imageUrl: string | null,
 ) {
-  const fetched = await interaction.client.channels.fetch(channelId).catch(() => null);
-  const channel = panelChannel(fetched);
+  const channel = await fetchPanelChannel(interaction.client, channelId);
   if (!channel?.isSendable()) return;
 
-  if (room.noticeMessageId) {
-    try {
-      await channel.messages.delete(room.noticeMessageId);
-    } catch {
-      /* ignore */
-    }
-  }
+  await deleteMessageQuietly(channel, room.noticeMessageId);
   try {
     const msg = await channel.send({
       components: buildProtectRoomNoticeComponents(
