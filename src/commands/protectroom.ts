@@ -13,6 +13,7 @@ import { errorMessage } from "../lib/errorMessage";
 import {
   PROTECT_ACTION_META,
   sendProtectRoomNotice,
+  updateProtectNoticeMessageId,
   type ProtectAction,
 } from "../lib/protectRoom";
 import {
@@ -123,8 +124,7 @@ async function setProtectRoom(
     noticeMessageId = await sendProtectRoomNotice(interaction.channel, action, storedImage);
   }
 
-  db.prepare("UPDATE protectedRooms SET noticeMessageId = ? WHERE guildId = ? AND channelId = ?")
-    .run(noticeMessageId, interaction.guildId, interaction.channelId);
+  updateProtectNoticeMessageId(interaction.guildId!, interaction.channelId!, noticeMessageId);
 
   const embed = new EmbedBuilder()
     .setColor(0x2ecc71)

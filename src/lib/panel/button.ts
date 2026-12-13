@@ -19,7 +19,11 @@ import {
   updatePanelMessageId,
 } from "../verifyManager";
 import { deleteLocalPanelImage, panelImageFilesForPost } from "../panelImage";
-import { buildProtectRoomNoticeComponents, type ProtectAction } from "../protectRoom";
+import {
+  sendProtectRoomNotice,
+  updateProtectNoticeMessageId,
+  type ProtectAction,
+} from "../protectRoom";
 import {
   buildComingSoonPanel,
   buildMainMenu,
@@ -36,7 +40,6 @@ import {
   isAdmin,
   textInputRow,
   updatePanel,
-  type PanelMessageChannel,
   type ProtectedRoomRow,
 } from "./shared";
 
@@ -395,15 +398,13 @@ async function switchProtectAction(
         .prepare(`SELECT actionCount, imageUrl FROM protectedRooms WHERE guildId = ? AND channelId = ?`)
         .get(guildId, channelId) as { actionCount: number; imageUrl: string | null } | undefined;
       const imageUrl = fresh?.imageUrl ?? room.imageUrl;
-      const newId = await sendProtectNotice(channel, newAction, fresh?.actionCount ?? 0, imageUrl);
-      if (newId) {
-        db.prepare(`UPDATE protectedRooms SET noticeMessageId = ? WHERE guildId = ? AND channelId = ?`).run(
-          newId,
-          guildId,
-          channelId,
-        );
-        invalidateProtectedRoom(guildId, channelId);
-      }
+      const newId = await sendProtectRoomNotice(
+        channel,
+        newAction,
+        imageUrl,
+        fresh?.actionCount ?? 0,
+      );
+      if (newId) updateProtectNoticeMessageId(guildId, channelId, newId);
     } catch (e) {
       logger.warn(`[PANEL] re-post after action switch failed: ${e}`);
     }
@@ -474,38 +475,16 @@ async function repostProtectNotice(
 
   // delete old notice
   await deleteMessageQuietly(channel, room.noticeMessageId);
-  const newId = await sendProtectNotice(channel, room.actionType, room.actionCount ?? 0, room.imageUrl);
-  if (newId) {
-    db.prepare(`UPDATE protectedRooms SET noticeMessageId = ? WHERE guildId = ? AND channelId = ?`).run(
-      newId,
-      guildId,
-      channelId,
-    );
-    invalidateProtectedRoom(guildId, channelId);
-  }
+  const newId = await sendProtectRoomNotice(
+    channel,
+    room.actionType,
+    room.imageUrl,
+    room.actionCount ?? 0,
+  );
+  if (newId) updateProtectNoticeMessageId(guildId, channelId, newId);
   await interaction.reply({
     content: newId ? "✅ Re-post สำเร็จ" : "❌ Re-post ไม่สำเร็จ",
     flags: MessageFlags.Ephemeral,
   });
 }
 
-/** Post a protected-room notice. Returns the message id, or null on failure. */
-async function sendProtectNotice(
-  channel: PanelMessageChannel,
-  actionType: ProtectAction,
-  actionCount: number,
-  imageUrl: string | null,
-): Promise<string | null> {
-  if (!channel.isSendable()) return null;
-  try {
-    const msg = await channel.send({
-      components: buildProtectRoomNoticeComponents(actionType, actionCount, imageUrl),
-      files: panelImageFilesForPost(imageUrl),
-      flags: MessageFlags.IsComponentsV2,
-    });
-    return msg.id;
-  } catch (error) {
-    logger.warn("[PANEL] failed to post protect notice:", error);
-    return null;
-  }
-}

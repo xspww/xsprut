@@ -13,7 +13,7 @@ import {
   type VerificationConfig,
 } from "../verifyManager";
 import { deleteLocalPanelImage, panelImageFilesForPost } from "../panelImage";
-import { buildProtectRoomNoticeComponents, type ProtectAction } from "../protectRoom";
+import { sendProtectRoomNotice, updateProtectNoticeMessageId } from "../protectRoom";
 import { buildProtectPanel, buildVerifyPublicContainer, buildVerifyPanel } from "./builders";
 import {
   deleteMessageQuietly,
@@ -293,25 +293,13 @@ async function repostProtectNotice(
   if (!channel?.isSendable()) return;
 
   await deleteMessageQuietly(channel, room.noticeMessageId);
-  try {
-    const msg = await channel.send({
-      components: buildProtectRoomNoticeComponents(
-        room.actionType as ProtectAction,
-        room.actionCount ?? 0,
-        imageUrl,
-      ),
-      files: panelImageFilesForPost(imageUrl),
-      flags: MessageFlags.IsComponentsV2,
-    });
-    db.prepare(`UPDATE protectedRooms SET noticeMessageId = ? WHERE guildId = ? AND channelId = ?`).run(
-      msg.id,
-      guildId,
-      channelId,
-    );
-    invalidateProtectedRoom(guildId, channelId);
-  } catch (e) {
-    logger.warn(`[PANEL] re-post protect notice failed: ${e}`);
-  }
+  const newId = await sendProtectRoomNotice(
+    channel,
+    room.actionType,
+    imageUrl,
+    room.actionCount ?? 0,
+  );
+  if (newId) updateProtectNoticeMessageId(guildId, channelId, newId);
 }
 
 /** Repaint the panel message behind the modal. Best-effort: failures log instead of hiding. */

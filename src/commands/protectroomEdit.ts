@@ -4,11 +4,14 @@ import db from "../lib/db";
 import logger from "../lib/logger";
 import { invalidateProtectedRoom } from "../lib/dbCache";
 import { errorMessage } from "../lib/errorMessage";
-import { buildProtectRoomNoticeComponents, type ProtectAction } from "../lib/protectRoom";
+import {
+  sendProtectRoomNotice,
+  updateProtectNoticeMessageId,
+  type ProtectAction,
+} from "../lib/protectRoom";
 import {
   deleteLocalPanelImage,
   isLocalPanelImageMissing,
-  panelImageFilesForPost,
   persistPanelImageFromUrl,
   resolvePanelImageInput,
 } from "../lib/panelImage";
@@ -113,19 +116,17 @@ async function repostNotice(
   const channel = interaction.channel;
   if (!channel?.isTextBased() || !channel.isSendable()) return false;
 
-  try {
-    if (row.noticeMessageId) await channel.messages.delete(row.noticeMessageId).catch(() => {});
-    const msg = await channel.send({
-      components: buildProtectRoomNoticeComponents(row.actionType, row.actionCount ?? 0, nextImage),
-      files: panelImageFilesForPost(nextImage),
-      flags: MessageFlags.IsComponentsV2,
-    });
-    db.prepare("UPDATE protectedRooms SET noticeMessageId = ? WHERE guildId = ? AND channelId = ?")
-      .run(msg.id, interaction.guildId, interaction.channelId);
-    invalidateProtectedRoom(interaction.guildId!, interaction.channelId);
-    return true;
-  } catch (e) {
-    logger.warn(`[PROTECT] Failed to re-post notice after edit in ${interaction.channelId}:`, e);
+  if (row.noticeMessageId) await channel.messages.delete(row.noticeMessageId).catch(() => {});
+  const newId = await sendProtectRoomNotice(
+    channel,
+    row.actionType,
+    nextImage,
+    row.actionCount ?? 0,
+  );
+  if (!newId) {
+    logger.warn(`[PROTECT] Failed to re-post notice after edit in ${interaction.channelId}`);
     return false;
   }
+  updateProtectNoticeMessageId(interaction.guildId!, interaction.channelId!, newId);
+  return true;
 }

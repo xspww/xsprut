@@ -115,11 +115,12 @@ export async function sendProtectRoomNotice(
   channel: TextBasedChannel,
   actionType: ProtectAction,
   imageUrl?: string | null,
+  count: number = 0,
 ): Promise<string | null> {
   if (!channel.isSendable()) return null;
   try {
     const msg = await channel.send({
-      components: buildProtectRoomNoticeComponents(actionType, 0, imageUrl),
+      components: buildProtectRoomNoticeComponents(actionType, count, imageUrl),
       files: panelImageFilesForPost(imageUrl),
       flags: MessageFlags.IsComponentsV2,
     });
@@ -128,6 +129,18 @@ export async function sendProtectRoomNotice(
     logger.warn(`[PROTECT] Failed to send notice in channel ${channel.id}: ${err}`);
     return null;
   }
+}
+
+/** Store the notice message id of a room and drop its cached row. */
+export function updateProtectNoticeMessageId(
+  guildId: string,
+  channelId: string,
+  messageId: string | null,
+) {
+  db.prepare(
+    "UPDATE protectedRooms SET noticeMessageId = ? WHERE guildId = ? AND channelId = ?",
+  ).run(messageId, guildId, channelId);
+  invalidateProtectedRoom(guildId, channelId);
 }
 
 /**
@@ -170,11 +183,8 @@ export async function refreshProtectRoomNotice(
   }
 
   // Notice is missing/deleted — re-post it and store the new id.
-  const newId = await sendProtectRoomNotice(channel, target.actionType, target.imageUrl);
+  const newId = await sendProtectRoomNotice(channel, target.actionType, target.imageUrl, count);
   if (newId) {
-    db.prepare(
-      "UPDATE protectedRooms SET noticeMessageId = ? WHERE guildId = ? AND channelId = ?",
-    ).run(newId, target.guildId, target.channelId);
-    invalidateProtectedRoom(target.guildId, target.channelId);
+    updateProtectNoticeMessageId(target.guildId, target.channelId, newId);
   }
 }
