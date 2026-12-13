@@ -7,6 +7,7 @@ import {
 } from "discord.js";
 import { ROBLOX_CHANNELS } from "../lib/constants";
 import db from "../lib/db";
+import { requireAdmin, requireGuild } from "../lib/guards";
 import { invalidateAlerts } from "../lib/dbCache";
 
 export const data = new SlashCommandBuilder()
@@ -72,20 +73,17 @@ export const data = new SlashCommandBuilder()
   );
 
 export async function execute(interaction: ChatInputCommandInteraction) {
-  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply({
-      content: "❌ You need Administrator permission to manage alerts",
-      flags: MessageFlags.Ephemeral,
-    });
+  if (
+    !(await requireAdmin(
+      interaction,
+      "❌ You need Administrator permission to manage alerts",
+    ))
+  ) {
+    return;
   }
 
   const subcommand = interaction.options.getSubcommand();
-  if (!interaction.guildId || !interaction.channelId) {
-    return interaction.reply({
-      content: "❌ This command can only be used in a server",
-      flags: MessageFlags.Ephemeral,
-    });
-  }
+  if (!(await requireGuild(interaction, undefined, { requireChannel: true }))) return;
 
   const robloxChannel = interaction.options.getString("roblox_channel", true);
   const targetChannelId =

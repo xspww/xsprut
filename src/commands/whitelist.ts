@@ -7,6 +7,7 @@ import {
 } from "discord.js";
 import { client } from "../lib/client";
 import db from "../lib/db";
+import { requireAdmin, requireGuild } from "../lib/guards";
 
 const SNOWFLAKE_REGEX = /^\d{17,19}$/;
 
@@ -41,29 +42,16 @@ export const data = new SlashCommandBuilder()
     subcommand.setName("list").setDescription("📋 View the bots in the allowlist"),
   );
 
-function requireAdmin(interaction: ChatInputCommandInteraction) {
-  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply({
-      content: "❌ Administrator permission is required to manage the allowlist",
-      flags: MessageFlags.Ephemeral,
-    });
-  }
-  return null;
-}
-
-function requireGuild(interaction: ChatInputCommandInteraction) {
-  if (!interaction.guildId) {
-    return interaction.reply({
-      content: "❌ This command can only be used in a server",
-      flags: MessageFlags.Ephemeral,
-    });
-  }
-  return null;
-}
-
 export async function execute(interaction: ChatInputCommandInteraction) {
-  const denied = requireAdmin(interaction) ?? requireGuild(interaction);
-  if (denied) return denied;
+  if (
+    !(await requireAdmin(
+      interaction,
+      "❌ Administrator permission is required to manage the allowlist",
+    ))
+  ) {
+    return;
+  }
+  if (!(await requireGuild(interaction))) return;
 
   const guildId = interaction.guildId!;
 

@@ -6,6 +6,7 @@ import {
 } from "discord.js";
 import config from "../lib/config";
 import db from "../lib/db";
+import { requireAdmin, requireGuild } from "../lib/guards";
 
 export const data = new SlashCommandBuilder()
   .setName("joinalert")
@@ -30,19 +31,16 @@ export const data = new SlashCommandBuilder()
   );
 
 export async function execute(interaction: ChatInputCommandInteraction) {
-  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply({
-      content: "❌ You need Administrator permission to manage new member alerts",
-      flags: MessageFlags.Ephemeral,
-    });
+  if (
+    !(await requireAdmin(
+      interaction,
+      "❌ You need Administrator permission to manage new member alerts",
+    ))
+  ) {
+    return;
   }
 
-  if (!interaction.guildId || !interaction.channelId) {
-    return interaction.reply({
-      content: "❌ This command can only be used in a server",
-      flags: MessageFlags.Ephemeral,
-    });
-  }
+  if (!(await requireGuild(interaction, undefined, { requireChannel: true }))) return;
 
   const subcommand = interaction.options.getSubcommand();
 

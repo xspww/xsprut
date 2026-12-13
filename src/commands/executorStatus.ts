@@ -6,6 +6,7 @@ import {
 } from "discord.js";
 import logger from "../lib/logger";
 import { isTimeoutError } from "../lib/errorMessage";
+import { requireAdmin, requireGuild } from "../lib/guards";
 import { fetchExecutorData } from "../monitoring/executorStatus";
 import { data } from "./executorStatus/data";
 import { handleTrack } from "./executorStatus/track";
@@ -38,19 +39,8 @@ export async function autocomplete(interaction: AutocompleteInteraction) {
 }
 
 export async function execute(interaction: ChatInputCommandInteraction) {
-  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply({
-      content: "❌ Administrator permission required",
-      flags: MessageFlags.Ephemeral,
-    });
-  }
-
-  if (!interaction.guildId) {
-    return interaction.reply({
-      content: "❌ This command can only be used in a server",
-      flags: MessageFlags.Ephemeral,
-    });
-  }
+  if (!(await requireAdmin(interaction))) return;
+  if (!(await requireGuild(interaction))) return;
 
   const group = interaction.options.getSubcommandGroup(true);
   const sub = interaction.options.getSubcommand(true);

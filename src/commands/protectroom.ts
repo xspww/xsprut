@@ -7,6 +7,7 @@ import {
 } from "discord.js";
 import db from "../lib/db";
 import logger from "../lib/logger";
+import { requireAdmin } from "../lib/guards";
 import { invalidateProtectedRoom } from "../lib/dbCache";
 import { errorMessage } from "../lib/errorMessage";
 import {
@@ -267,9 +268,7 @@ export async function statusProtectRoom(interaction: ChatInputCommandInteraction
 }
 
 export async function execute(interaction: ChatInputCommandInteraction) {
-  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply({ content: "❌ Administrator permission required", flags: MessageFlags.Ephemeral });
-  }
+  if (!(await requireAdmin(interaction))) return;
 
   const sub = interaction.options.getSubcommand(true);
 

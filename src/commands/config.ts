@@ -8,6 +8,7 @@ import {
 } from "discord.js";
 import db from "../lib/db";
 import logger from "../lib/logger";
+import { requireAdmin, requireGuild } from "../lib/guards";
 import { getChannelState, invalidateAlerts } from "../lib/dbCache";
 import {
   EMBED_REFRESH_INTERVAL_DEFAULT_MS,
@@ -20,24 +21,17 @@ export const data = new SlashCommandBuilder()
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 
 export async function execute(interaction: ChatInputCommandInteraction) {
-  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply({ content: "❌ Administrator permission required", flags: MessageFlags.Ephemeral });
-  }
+  if (!(await requireAdmin(interaction))) return;
+  if (!(await requireGuild(interaction))) return;
 
-  if (!interaction.guildId) {
-    return interaction.reply({
-      content: "❌ This command can only be used in a server",
-      flags: MessageFlags.Ephemeral,
-    });
-  }
-
+  const guildId = interaction.guildId!;
   // Auto-clean deleted channels from DB
   if (interaction.guild) {
-    await cleanupStaleChannels(interaction.guild, interaction.guildId);
+    await cleanupStaleChannels(interaction.guild, guildId);
   }
 
   return interaction.reply({
-    embeds: [buildSettingsEmbed(interaction.guildId)],
+    embeds: [buildSettingsEmbed(guildId)],
     flags: MessageFlags.Ephemeral,
   });
 }

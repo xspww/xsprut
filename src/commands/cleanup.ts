@@ -6,6 +6,7 @@ import {
 } from "discord.js";
 import { client } from "../lib/client";
 import { collectKickedGuilds, deleteGuildData } from "../lib/guildCleanup";
+import { requireAdmin } from "../lib/guards";
 import { clearDbCaches } from "../lib/dbCache";
 
 export const data = new SlashCommandBuilder()
@@ -22,12 +23,7 @@ export const data = new SlashCommandBuilder()
   );
 
 export async function execute(interaction: ChatInputCommandInteraction) {
-  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply({
-      content: "❌ Administrator permission required",
-      flags: MessageFlags.Ephemeral,
-    });
-  }
+  if (!(await requireAdmin(interaction))) return;
 
   const sub = interaction.options.getSubcommand();
   const orphaned = collectKickedGuilds(client.guilds.cache.keys());

@@ -5,6 +5,7 @@ import {
   SlashCommandBuilder,
 } from "discord.js";
 import db from "../lib/db";
+import { requireAdmin } from "../lib/guards";
 import {
   STATUS_ROTATION_DEFAULT_INTERVAL_MS,
   STATUS_ROTATION_MIN_INTERVAL_MS,
@@ -83,11 +84,13 @@ export const data = new SlashCommandBuilder()
   );
 
 export async function execute(interaction: ChatInputCommandInteraction) {
-  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply({
-      content: "❌ Administrator permission is required to manage the bot status",
-      flags: MessageFlags.Ephemeral,
-    });
+  if (
+    !(await requireAdmin(
+      interaction,
+      "❌ Administrator permission is required to manage the bot status",
+    ))
+  ) {
+    return;
   }
 
   switch (interaction.options.getSubcommand()) {

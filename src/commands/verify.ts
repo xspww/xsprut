@@ -16,6 +16,7 @@ import {
   type VerificationMode,
 } from "../lib/verifyManager";
 import { errorMessage } from "../lib/errorMessage";
+import { requireAdmin } from "../lib/guards";
 import {
   deleteLocalPanelImage,
   panelImageFilesForPost,
@@ -104,9 +105,7 @@ export const data = new SlashCommandBuilder()
   );
 
 export async function execute(interaction: ChatInputCommandInteraction) {
-  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply({ content: "❌ Administrator permission required", flags: MessageFlags.Ephemeral });
-  }
+  if (!(await requireAdmin(interaction))) return;
 
   switch (interaction.options.getSubcommand()) {
     case "setup":

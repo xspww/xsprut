@@ -1,5 +1,6 @@
 import { ChatInputCommandInteraction, SlashCommandBuilder, PermissionFlagsBits, MessageFlags } from "discord.js";
 import { buildMainMenu } from "../lib/panel";
+import { requireAdmin, requireGuild } from "../lib/guards";
 
 export const data = new SlashCommandBuilder()
   .setName("panel")
@@ -7,13 +8,12 @@ export const data = new SlashCommandBuilder()
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 
 export async function execute(interaction: ChatInputCommandInteraction) {
-  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply({ content: "❌ ต้องเป็น Administrator ถึงใช้ได้", flags: MessageFlags.Ephemeral });
+  if (
+    !(await requireAdmin(interaction, "❌ ต้องเป็น Administrator ถึงใช้ได้"))
+  ) {
+    return;
   }
-
-  if (!interaction.guildId) {
-    return interaction.reply({ content: "❌ ใช้ได้เฉพาะใน server", flags: MessageFlags.Ephemeral });
-  }
+  if (!(await requireGuild(interaction, "❌ ใช้ได้เฉพาะใน server"))) return;
   const container = buildMainMenu();
   return interaction.reply({
     components: [container],

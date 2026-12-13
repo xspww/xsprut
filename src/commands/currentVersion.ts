@@ -6,6 +6,7 @@ import {
 } from "discord.js";
 import { ROBLOX_CHANNELS } from "../lib/constants";
 import { getRobloxVersion } from "../lib/robloxVersion";
+import { requireAdmin } from "../lib/guards";
 
 export const data = new SlashCommandBuilder()
   .setName("ver")
@@ -25,9 +26,7 @@ export const data = new SlashCommandBuilder()
   );
 
 export async function execute(interaction: ChatInputCommandInteraction) {
-  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply({ content: "❌ Administrator permission required", flags: MessageFlags.Ephemeral });
-  }
+  if (!(await requireAdmin(interaction))) return;
 
   const channel = interaction.options.getString("roblox_channel") || "LIVE";
   // Cached (30s) + WEAO fallback for LIVE — previously a direct fetch with

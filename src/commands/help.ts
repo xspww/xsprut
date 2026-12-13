@@ -1,6 +1,7 @@
 import { ChatInputCommandInteraction, EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { client } from "../lib/client";
 import logger from "../lib/logger";
+import { requireAdmin } from "../lib/guards";
 import type { CommandOption } from "./index";
 
 export const data = new SlashCommandBuilder()
@@ -166,9 +167,7 @@ function shortDesc(desc: string, max = 72): string {
 }
 
 export async function execute(interaction: ChatInputCommandInteraction) {
-  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply({ content: "❌ Administrator permission required", flags: MessageFlags.Ephemeral });
-  }
+  if (!(await requireAdmin(interaction))) return;
 
   try {
     const descMap = buildDescriptionMap();

@@ -6,6 +6,7 @@ import {
 } from "discord.js";
 import db from "../lib/db";
 import logger from "../lib/logger";
+import { requireAdmin } from "../lib/guards";
 import { getRobloxVersionDetails } from "../lib/robloxVersion";
 import { sendUpdate, sendPreUpdate } from "../monitoring/alerts";
 import { getAlerts } from "../lib/dbCache";
@@ -60,11 +61,10 @@ async function fetchRealVersionData(channel: string): Promise<{ hash: string; ve
 }
 
 export async function execute(interaction: ChatInputCommandInteraction) {
-  if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-    return interaction.reply({
-      content: "❌ Administrator permission is required",
-      flags: MessageFlags.Ephemeral,
-    });
+  if (
+    !(await requireAdmin(interaction, "❌ Administrator permission is required"))
+  ) {
+    return;
   }
 
   const type = interaction.options.getString("alert_type", true);
