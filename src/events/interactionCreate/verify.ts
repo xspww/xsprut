@@ -84,7 +84,12 @@ export async function handleVerifyButton(interaction: ButtonInteraction): Promis
 async function handleVerifyStart(interaction: ButtonInteraction): Promise<unknown> {
   const { user, guildId } = interaction;
   try {
-    if (!guildId) return;
+    if (!guildId) {
+      return interaction.reply({
+        content: "❌ This can only be used in a server",
+        flags: MessageFlags.Ephemeral,
+      });
+    }
     const cfg = getVerificationConfig(guildId);
     if (!cfg) {
       return interaction.reply({

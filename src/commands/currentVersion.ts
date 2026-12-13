@@ -34,14 +34,13 @@ export async function execute(interaction: ChatInputCommandInteraction) {
   const version = await getRobloxVersion(channel);
 
   if (version) {
-    interaction.reply({
+    return interaction.reply({
       content: `Current version of \`${channel}\` is \`${version}\``,
       flags: MessageFlags.Ephemeral,
     });
-  } else {
-    interaction.reply({
-      content: "❌ Could not fetch version info right now, please try again later",
-      flags: MessageFlags.Ephemeral,
-    });
   }
+  return interaction.reply({
+    content: "❌ Could not fetch version info right now, please try again later",
+    flags: MessageFlags.Ephemeral,
+  });
 }

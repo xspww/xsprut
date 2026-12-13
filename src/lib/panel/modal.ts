@@ -314,7 +314,7 @@ async function repostProtectNotice(
   }
 }
 
-/** Repaint the panel message behind the modal. Best-effort. */
+/** Repaint the panel message behind the modal. Best-effort: failures log instead of hiding. */
 async function editPanelMessage(
   interaction: ModalSubmitInteraction,
   components: ContainerBuilder[],
@@ -323,7 +323,7 @@ async function editPanelMessage(
     if (interaction.message) {
       await interaction.message.edit({ components, flags: MessageFlags.IsComponentsV2 });
     }
-  } catch {
-    /* ignore */
+  } catch (error) {
+    logger.warn("[PANEL] failed to repaint panel message behind modal:", error);
   }
 }
