@@ -62,7 +62,6 @@ CREATE TABLE IF NOT EXISTS executorChatStatusChannels (
 CREATE TABLE IF NOT EXISTS executorEmbedStatusChannels (
     guildId TEXT NOT NULL,
     channelId TEXT NOT NULL,
-    messageId TEXT,
     executorName TEXT NOT NULL,
     displayName TEXT NOT NULL,
     customContent TEXT NOT NULL DEFAULT '',
@@ -71,6 +70,19 @@ CREATE TABLE IF NOT EXISTS executorEmbedStatusChannels (
     updatedAt INTEGER,
 
     PRIMARY KEY (guildId, channelId, executorName)
+);
+
+-- One Embed Status feed (all enabled cards of a Discord channel) owns an
+-- ordered list of messages: slot 0 is the primary message, extra slots hold
+-- the cards that did not fit in it.
+CREATE TABLE IF NOT EXISTS executorEmbedStatusMessages (
+    guildId TEXT NOT NULL,
+    channelId TEXT NOT NULL,
+    slot INTEGER NOT NULL DEFAULT 0,
+    messageId TEXT,
+    updatedAt INTEGER,
+
+    PRIMARY KEY (guildId, channelId, slot)
 );
 
 CREATE TABLE IF NOT EXISTS botChatChannels (

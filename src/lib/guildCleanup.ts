@@ -11,6 +11,7 @@ export const GUILD_TABLES: { table: string; guildColumn: string }[] = [
   { table: "executorAlerts", guildColumn: "guildId" },
   { table: "executorChatStatusChannels", guildColumn: "guildId" },
   { table: "executorEmbedStatusChannels", guildColumn: "guildId" },
+  { table: "executorEmbedStatusMessages", guildColumn: "guildId" },
   { table: "botChatChannels", guildColumn: "guildId" },
   { table: "memberJoinAlerts", guildColumn: "guildId" },
   { table: "protectedRooms", guildColumn: "guildId" },

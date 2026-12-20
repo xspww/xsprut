@@ -185,6 +185,41 @@ export function runMigrations(db: SqliteDb) {
     }
   });
 
+  // Embed Status messages moved from one message per card (`messageId` on the
+  // card row) to a per-feed slot list shared by every card of a channel. Adopt
+  // the legacy ids into slots, oldest message first, then drop the column.
+  migrate("executorEmbedStatusMessages (legacy message ids)", () => {
+    if (!columnExists(db, "executorEmbedStatusChannels", "messageId")) return;
+
+    db.transaction(() => {
+      const rows = db
+        .prepare(
+          `SELECT guildId, channelId, messageId FROM executorEmbedStatusChannels
+           WHERE messageId IS NOT NULL
+           ORDER BY guildId, channelId, messageId`,
+        )
+        .all() as { guildId: string; channelId: string; messageId: string }[];
+      const insert = db.prepare(
+        `INSERT INTO executorEmbedStatusMessages (guildId, channelId, slot, messageId, updatedAt)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(guildId, channelId, slot) DO NOTHING`,
+      );
+      const nextSlot = new Map<string, number>();
+      const seen = new Set<string>();
+      for (const row of rows) {
+        const feed = `${row.guildId}:${row.channelId}`;
+        const id = `${feed}:${row.messageId}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const slot = nextSlot.get(feed) ?? 0;
+        nextSlot.set(feed, slot + 1);
+        insert.run(row.guildId, row.channelId, slot, row.messageId, Date.now());
+      }
+    })();
+    db.exec(`ALTER TABLE executorEmbedStatusChannels DROP COLUMN messageId;`);
+    logger.info("Moved Embed Status message ids into executorEmbedStatusMessages");
+  });
+
   // Scope messageLog rows to a guild so a punishment in one server can
   // never delete the same user's messages in another server.
   // Pre-migration rows have NULL guildId and are ignored by the new

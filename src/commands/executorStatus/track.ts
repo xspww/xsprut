@@ -4,6 +4,7 @@ import logger from "../../lib/logger";
 import { invalidateExecutorAlerts } from "../../lib/dbCache";
 import {
   forceRefreshEmbeds,
+  requestEmbedRefresh,
   updateExecutorChatStatusChannels,
   updateExecutorStatusChannels,
 } from "../../monitoring/executorStatus";
@@ -17,7 +18,6 @@ import {
 
 /** `/ex track` — Executor status and update tracking. */
 
-type EmbedRow = { messageId: string | null; channelId: string | null };
 type ChatChannelRow = { channelId: string | null };
 type AlertListRow = { channelId: string | null; executorName: string; displayName: string };
 type EmbedListRow = AlertListRow & { intervalMs: number | null };
@@ -115,7 +115,7 @@ async function addEmbedTracker(
   ).run(interaction.guildId, channel.id, executorName, executorName, customContent, intervalMs, Date.now());
 
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  await forceRefreshEmbeds();
+  await requestEmbedRefresh([{ guildId: interaction.guildId!, channelId: channel.id }]);
 
   return interaction.editReply(
     `✅ Status embed for **${executorName}** in <#${channel.id}> has been set up (auto-updates every **${formatIntervalMs(intervalMs)}**)`,
@@ -195,27 +195,22 @@ async function removeEmbedTracker(
   executorName: string,
   channel: OptionChannel | null,
 ) {
-  const row = db
-    .prepare(`SELECT messageId, channelId FROM executorEmbedStatusChannels WHERE guildId = ? AND LOWER(executorName) = ?`)
-    .get(interaction.guildId, executorName.toLowerCase()) as EmbedRow | undefined;
-
-  if (row?.messageId && row?.channelId && interaction.guild) {
-    try {
-      const ch = await interaction.guild.channels.fetch(row.channelId);
-      if (ch?.isTextBased()) {
-        const msg = await ch.messages.fetch(row.messageId);
-        if (msg) await msg.delete();
-      }
-    } catch (e) {
-      logger.error(`Failed to delete embed message ${row?.messageId}:`, e);
-    }
-  }
+  // Collect the affected feeds before the rows disappear: the publisher
+  // deletes each message once its feed has no cards left.
+  const rows = db
+    .prepare(`SELECT channelId FROM executorEmbedStatusChannels WHERE guildId = ? AND LOWER(executorName) = ?`)
+    .all(interaction.guildId, executorName.toLowerCase()) as { channelId: string }[];
+  const affected = channel ? rows.filter((row) => row.channelId === channel.id) : rows;
 
   const result = deleteExecutorTrackerRows(
     "executorEmbedStatusChannels",
     interaction.guildId,
     executorName,
     channel?.id ?? null,
+  );
+
+  await requestEmbedRefresh(
+    affected.map((row) => ({ guildId: interaction.guildId!, channelId: row.channelId })),
   );
 
   return interaction.reply({
@@ -294,15 +289,19 @@ async function trackEdit(interaction: ChatInputCommandInteraction) {
   if (!intervalOption.ok) return;
   const newIntervalMs = intervalOption.intervalMs;
 
-  const embedUpdated = updateEmbedTracker(interaction, executorName, newContent, newIntervalMs);
+  const embedChannels = updateEmbedTracker(interaction, executorName, newContent, newIntervalMs);
   const alertUpdated = updateAlertTracker(interaction, executorName, newContent);
 
-  if (!embedUpdated && !alertUpdated) {
+  if (embedChannels.length === 0 && !alertUpdated) {
     return replyError(interaction, `❌ No configuration found for **${executorName}**`);
   }
 
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  await updateExecutorStatusChannels();
+  if (embedChannels.length > 0) {
+    await requestEmbedRefresh(
+      embedChannels.map((channelId) => ({ guildId: interaction.guildId!, channelId })),
+    );
+  }
 
   const intervalNote =
     newIntervalMs !== null ? ` (auto-updates every **${formatIntervalMs(newIntervalMs)}**)` : "";
@@ -311,16 +310,17 @@ async function trackEdit(interaction: ChatInputCommandInteraction) {
   );
 }
 
+/** Apply an embed edit and return the channel ids of the feeds it touched. */
 function updateEmbedTracker(
   interaction: ChatInputCommandInteraction,
   executorName: string,
   newContent: string | null,
   newIntervalMs: number | null,
-): boolean {
-  const embedRow = db
+): string[] {
+  const embedRows = db
     .prepare(`SELECT channelId FROM executorEmbedStatusChannels WHERE guildId = ? AND LOWER(executorName) = ?`)
-    .get(interaction.guildId, executorName.toLowerCase());
-  if (!embedRow) return false;
+    .all(interaction.guildId, executorName.toLowerCase()) as { channelId: string }[];
+  if (embedRows.length === 0) return [];
 
   if (newContent !== null) {
     db.prepare(
@@ -332,7 +332,7 @@ function updateEmbedTracker(
       `UPDATE executorEmbedStatusChannels SET intervalMs = ?, updatedAt = ? WHERE guildId = ? AND LOWER(executorName) = ?`,
     ).run(newIntervalMs, Date.now(), interaction.guildId, executorName.toLowerCase());
   }
-  return true;
+  return embedRows.map((row) => row.channelId);
 }
 
 function updateAlertTracker(

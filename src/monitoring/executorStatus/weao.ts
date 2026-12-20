@@ -134,12 +134,29 @@ export function resolveExecutorRobloxVersion(
 
 /** Index exploits by normalized title for status-card lookups. */
 export function buildStatusMap(
-  exploits: WeaoExploit[],
+  exploits: readonly WeaoExploit[],
 ): Map<string, WeaoExploit> {
   const statusMap = new Map<string, WeaoExploit>();
   for (const exploit of exploits) {
     if (exploit.title) statusMap.set(normalizeName(exploit.title), exploit);
   }
   return statusMap;
+}
+
+/**
+ * One WEAO fetch bundled with the Roblox LIVE version, shared by every card
+ * refreshed in the same pass so a pass never fetches the exploit list twice.
+ */
+export type ExecutorStatusSnapshot = {
+  readonly exploits: readonly WeaoExploit[];
+  readonly robloxLiveVersion: string;
+  readonly byExecutor: ReadonlyMap<string, WeaoExploit>;
+};
+
+export function snapshotOf(
+  exploits: readonly WeaoExploit[],
+  robloxLiveVersion: string,
+): ExecutorStatusSnapshot {
+  return { exploits, robloxLiveVersion, byExecutor: buildStatusMap(exploits) };
 }
 

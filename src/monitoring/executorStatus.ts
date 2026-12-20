@@ -5,6 +5,7 @@ import { getExecutorLastState, invalidateExecutorLastState } from "../lib/dbCach
 import {
   fetchExecutorData,
   fetchRobloxLiveVersion,
+  snapshotOf,
   type WeaoExploit,
 } from "./executorStatus/weao";
 import { sendExecutorUpdateAlert } from "./executorStatus/alerts";
@@ -12,7 +13,10 @@ import {
   updateBotChatChannels,
   updateExecutorChatStatusChannels,
 } from "./executorStatus/namedChannels";
-import { startEmbedStatusScheduler } from "./executorStatus/embedStatus";
+import {
+  refreshEmbedStatusForExecutors,
+  startEmbedStatusScheduler,
+} from "./executorStatus/embedStatus";
 
 // Public surface of the executor-status monitor. Implementations live in
 // ./executorStatus/ (weao, alerts, namedChannels, embedStatus); this file
@@ -32,7 +36,12 @@ export {
   updateBotChatChannels,
   updateExecutorChatStatusChannels,
 } from "./executorStatus/namedChannels";
-export { forceRefreshEmbeds, startEmbedStatusScheduler } from "./executorStatus/embedStatus";
+export {
+  forceRefreshEmbeds,
+  refreshEmbedStatusForExecutors,
+  requestEmbedRefresh,
+  startEmbedStatusScheduler,
+} from "./executorStatus/embedStatus";
 
 const CHECK_INTERVAL_MS = 60_000;
 
@@ -42,26 +51,37 @@ let monitoring = false;
 export async function updateExecutorStatusChannels() {
   const exploits = await fetchExecutorData();
 
-  await updateExecutorLastState(exploits);
+  const batch = await updateExecutorLastState(exploits);
+  if (batch.updated.length > 0) {
+    // A detected update makes the Embed Status cards stale now, whether or
+    // not an alert channel exists and whether or not its send succeeded.
+    const snapshot = snapshotOf(
+      exploits,
+      batch.robloxLiveVersion ?? (await fetchRobloxLiveVersion()),
+    );
+    await refreshEmbedStatusForExecutors(batch.updated, snapshot);
+  }
 
   // Update chat status embeds (per-executor)
   await updateExecutorChatStatusChannels();
-
-  // Embed Status messages are refreshed by startEmbedStatusScheduler()
-  // according to each row's intervalMs — do NOT call forceRefreshEmbeds() here.
 
   // Update bot chat status (Roblox version)
   await updateBotChatChannels();
 }
 
+/** What one update pass detected: newly versioned executors and the LIVE version. */
+type ExecutorUpdateBatch = { updated: string[]; robloxLiveVersion: string | null };
+
 /**
  * Record the version and status of every executor, and alert on a new one.
  *
  * Deduplication: only alert if updateStatus is true AND a version exists AND
- * the last alerted version differs from the current one.
+ * the last alerted version differs from the current one. Returns the detected
+ * updates so the caller can refresh their Embed Status cards.
  */
-async function updateExecutorLastState(exploits: WeaoExploit[]) {
+async function updateExecutorLastState(exploits: WeaoExploit[]): Promise<ExecutorUpdateBatch> {
   let robloxVersion: string | null = null;
+  const updated: string[] = [];
 
   for (const exploit of exploits) {
     if (!exploit.title) continue;
@@ -78,6 +98,7 @@ async function updateExecutorLastState(exploits: WeaoExploit[]) {
 
     if (shouldAlert) {
       if (!robloxVersion) robloxVersion = await fetchRobloxLiveVersion();
+      updated.push(exploit.title);
       await sendExecutorUpdateAlert(exploit, robloxVersion, exploit.title);
 
       db.prepare(
@@ -93,6 +114,8 @@ async function updateExecutorLastState(exploits: WeaoExploit[]) {
     // The cache now holds stale data for this executor — drop it.
     invalidateExecutorLastState(exploit.title);
   }
+
+  return { updated, robloxLiveVersion: robloxVersion };
 }
 
 

@@ -5,7 +5,14 @@ import {
   EMBED_REFRESH_INTERVAL_DEFAULT_MS,
   EMBED_SCHEDULER_TICK_MS,
 } from "../../lib/constants";
-import { sendV2Message } from "../../lib/v2Message";
+import {
+  countV2Components,
+  countV2TextChars,
+  sendV2Message,
+  V2_MAX_COMPONENTS,
+  V2_MAX_TOP_LEVEL_COMPONENTS,
+  V2_TEXT_BUDGET,
+} from "../../lib/v2Message";
 import { errorCode, isTimeoutError } from "../../lib/errorMessage";
 import {
   ActionRowBuilder,
@@ -17,28 +24,45 @@ import {
   SeparatorBuilder,
   TextDisplayBuilder,
   ThumbnailBuilder,
-  type Message,
   type TextBasedChannel,
 } from "discord.js";
 import {
-  buildStatusMap,
   fetchExecutorData,
   fetchRobloxLiveVersion,
   formatLastBanwave,
   normalizeName,
-  type WeaoExploit,
+  snapshotOf,
+  type ExecutorStatusSnapshot,
 } from "./weao";
 
-// ─── Embed Status Channels ───────────────────────────────────────────────
+// ─── Embed Status feeds ──────────────────────────────────────────────────
+// A feed is every enabled card of one Discord channel. It owns an ordered
+// list of messages (slots) in executorEmbedStatusMessages: slot 0 is the
+// primary message and extra slots hold the cards that did not fit.
 
-type EmbedStatusConfig = {
+/** One Embed Status card: a row of executorEmbedStatusChannels. */
+export type EmbedStatusCard = {
   guildId: string;
   channelId: string;
-  messageId: string | null;
   executorName: string;
   displayName: string;
   customContent: string;
   intervalMs: number;
+};
+
+/** Identity of one Embed Status feed. */
+export type EmbedFeedKey = { guildId: string; channelId: string };
+
+export type EmbedPlanLimits = {
+  maxContainers: number;
+  maxComponents: number;
+  maxTextChars: number;
+};
+
+const DEFAULT_EMBED_PLAN_LIMITS: EmbedPlanLimits = {
+  maxContainers: V2_MAX_TOP_LEVEL_COMPONENTS,
+  maxComponents: V2_MAX_COMPONENTS,
+  maxTextChars: V2_TEXT_BUDGET,
 };
 
 /** Refresh interval for a row: the stored value, or the default when unset/invalid. */
@@ -46,145 +70,29 @@ function normalizeEmbedIntervalMs(intervalMs: number | null | undefined): number
   return intervalMs && intervalMs > 0 ? intervalMs : EMBED_REFRESH_INTERVAL_DEFAULT_MS;
 }
 
-async function updateExecutorEmbedStatusChannels(
-  statusMap: Map<string, WeaoExploit>,
-  robloxLiveVersion?: string | null,
-) {
-  const rawRows = db
-    .prepare(
-      `SELECT guildId, channelId, messageId, executorName, displayName, customContent, intervalMs
-       FROM executorEmbedStatusChannels WHERE enabled = 1`,
-    )
-    .all() as (Omit<EmbedStatusConfig, "intervalMs"> & { intervalMs?: number | null })[];
-
-  // Normalize intervalMs to a safe default for older rows and cast to proper type
-  const rows: EmbedStatusConfig[] = rawRows.map((row) => ({
-    ...row,
-    intervalMs: normalizeEmbedIntervalMs(row.intervalMs),
-  }));
-
-  if (rows.length === 0) return;
-
-  await applyEmbedStatusRows(rows, statusMap, robloxLiveVersion);
+function feedKeyId(key: EmbedFeedKey): string {
+  return `${key.guildId}:${key.channelId}`;
 }
 
-/**
- * Render + edit/send a specific set of embed status rows.
- * Used both by the global update path and the per-row scheduler.
- */
-async function applyEmbedStatusRows(
-  rows: EmbedStatusConfig[],
-  statusMap: Map<string, WeaoExploit>,
-  robloxLiveVersion?: string | null,
-) {
-  if (rows.length === 0) return;
+// ─── Card rendering ──────────────────────────────────────────────────────
 
-  const rbxVer = robloxLiveVersion || (await fetchRobloxLiveVersion());
-
-  for (const row of rows) {
-    try {
-      const container = buildEmbedStatusContainer(row, statusMap, rbxVer);
-      const messageContent = row.customContent?.trim() || undefined;
-
-      const ch = await client.channels.fetch(row.channelId);
-      if (!ch?.isTextBased() || !ch.isSendable()) continue;
-
-      const targetMsg = await findEmbedStatusMessage(ch, row);
-      if (targetMsg) {
-        await editEmbedStatusMessage(targetMsg, ch, container, messageContent, row);
-      } else {
-        await sendAndRememberEmbedMessage(row, ch, container, messageContent);
-      }
-    } catch (e) {
-      if (errorCode(e) === 10003) {
-        logger.warn(`Channel ${row.channelId} not found - disabling embed status config`);
-        db.prepare(`UPDATE executorEmbedStatusChannels SET enabled = 0 WHERE channelId = ?`).run(row.channelId);
-      } else {
-        logger.error(`Failed to update embed status for ${row.executorName} in ${row.channelId}:`, e);
-      }
-    }
-  }
-}
-
-/** The status message of a row, or null when it was deleted. */
-async function findEmbedStatusMessage(
-  ch: TextBasedChannel,
-  row: EmbedStatusConfig,
-): Promise<Message | null> {
-  if (!row.messageId) return null;
-  try {
-    return await ch.messages.fetch(row.messageId);
-  } catch {
-    logger.info(
-      `Components V2 message ${row.messageId} was deleted in channel ${row.channelId} — will recreate`,
-    );
-    return null;
-  }
-}
-
-/**
- * Repaint an existing status message.
- *
- * A message that is not Components v2 cannot be switched to v2 by editing it,
- * so it is deleted and a fresh one is sent instead.
- */
-async function editEmbedStatusMessage(
-  targetMsg: Message,
-  ch: TextBasedChannel,
-  container: ContainerBuilder,
-  messageContent: string | undefined,
-  row: EmbedStatusConfig,
-) {
-  // ComponentsV2 messages cannot use the legacy `content` field on edit.
-  // If we have custom content, inject it as a TextDisplay component so Discord accepts the request.
-  const isComponentsV2Edit = (targetMsg.flags?.bitfield ?? 0) & MessageFlags.IsComponentsV2;
-
-  if (isComponentsV2Edit && messageContent) {
-    const customTextDisplay = new TextDisplayBuilder().setContent(messageContent);
-    await targetMsg.edit({
-      components: [customTextDisplay, container],
-      flags: MessageFlags.IsComponentsV2,
-    });
-    return;
-  }
-  if (isComponentsV2Edit) {
-    await targetMsg.edit({
-      components: [container],
-      flags: MessageFlags.IsComponentsV2,
-    });
-    return;
-  }
-
-  // Existing message is NOT ComponentsV2 — we can't switch a regular message to V2 via edit,
-  // so delete the old message and send a fresh one.
-  try {
-    await targetMsg.delete();
-  } catch {
-    /* ignore */
-  }
-  await sendAndRememberEmbedMessage(row, ch, container, messageContent);
-}
-
-/** Build the status card of one executor row. */
+/** Build the status card of one executor card. */
 function buildEmbedStatusContainer(
-  row: EmbedStatusConfig,
-  statusMap: Map<string, WeaoExploit>,
-  rbxVer: string,
-) {
-  const searchKey = normalizeName(row.executorName);
-  const exploit = statusMap.get(searchKey);
+  card: EmbedStatusCard,
+  snapshot: ExecutorStatusSnapshot,
+  nowUnix: number,
+): ContainerBuilder {
+  const exploit = snapshot.byExecutor.get(normalizeName(card.executorName));
 
-  const nowUnix = Math.floor(Date.now() / 1000);
   const isWorking = exploit?.updateStatus === true;
   const verDisplay = exploit?.version?.trim() || "N/A";
-  const rbxVerDisplay = exploit?.rbxversion || rbxVer || "N/A";
+  const rbxVerDisplay = exploit?.rbxversion || snapshot.robloxLiveVersion || "N/A";
   const websiteUrl = exploit?.websitelink?.trim();
 
   const accentColor = isWorking ? 0x22c55e : 0xef4444;
 
-  // Largest heading (#) so the executor name renders big and bold —
-  // applied to every executor since displayName is uppercased here.
-  const headerText = `# ${row.displayName.toUpperCase()}`;
+  // Largest heading (#) so the executor name renders big and bold.
+  const headerText = `# ${card.displayName.toUpperCase()}`;
   const headerTextDisplay = new TextDisplayBuilder().setContent(headerText);
 
   const banwaveText = formatLastBanwave(exploit?.detectionReason);
@@ -226,178 +134,456 @@ function buildEmbedStatusContainer(
   return container;
 }
 
-/** Send a fresh status card and remember its message id. */
-async function sendAndRememberEmbedMessage(
-  row: EmbedStatusConfig,
-  ch: TextBasedChannel,
-  container: ContainerBuilder,
-  messageContent: string | undefined,
-) {
-  const newMsg = await sendV2Message(ch, [container], messageContent);
-  if (!newMsg) return;
-  db.prepare(
-    `UPDATE executorEmbedStatusChannels SET messageId = ?, updatedAt = ?
-     WHERE guildId = ? AND channelId = ? AND executorName = ?`,
-  ).run(newMsg.id, Date.now(), row.guildId, row.channelId, row.executorName);
-}
+// ─── Message planning (pure) ─────────────────────────────────────────────
 
-
-// ─── Embed Status Scheduler (per-row intervalMs) ─────────────────────────
-
-let embedSchedulerTick: NodeJS.Timeout | null = null;
-const lastEmbedRefreshAt = new Map<string, number>();
-
-function embedRowKey(row: { guildId: string; channelId: string; executorName: string }) {
-  return `${row.guildId}:${row.channelId}:${row.executorName.toLowerCase()}`;
-}
+type PlannedEntry = {
+  card: EmbedStatusCard;
+  container: ContainerBuilder;
+  textChars: number;
+};
 
 /**
- * Serialize every embed refresh (forceRefreshEmbeds + scheduler ticks) so two
- * refreshes can never run at the same time. Without this, a force-refresh can
- * overlap with a scheduler tick (or two ticks can overlap when a fetch is slow)
- * and both read a row with messageId = NULL, each sending its own embed and
- * leaving a duplicate card in the channel.
+ * Lay these cards out into Components v2 messages.
+ *
+ * One container per card, never merged. Cards are packed greedily in
+ * case-insensitive executor-name order; a card that does not fit the current
+ * message starts the next one, so no configured card is ever dropped. Limits
+ * are the Discord caps (10 top-level containers, 40 components, 4,000 text
+ * characters) and can be lowered by tests.
  */
-let embedRefreshChain: Promise<void> = Promise.resolve();
-
-function runSerialized<T>(fn: () => Promise<T>): Promise<T> {
-  const run = embedRefreshChain.then(fn);
-  embedRefreshChain = run.then(
-    () => undefined,
-    () => undefined,
+export function planEmbedMessages(
+  cards: readonly EmbedStatusCard[],
+  snapshot: ExecutorStatusSnapshot,
+  nowUnix: number,
+  limits: EmbedPlanLimits = DEFAULT_EMBED_PLAN_LIMITS,
+): ContainerBuilder[][] {
+  return packByBaseCost(cards, snapshot, nowUnix, limits).map((entries) =>
+    fillCustomContent(entries, limits.maxTextChars),
   );
-  return run;
 }
 
-/**
- * Force-refresh every enabled Embed Status row immediately.
- * Updates lastEmbedRefreshAt so the scheduler won't double-fire for the same window.
- */
-export function forceRefreshEmbeds() {
-  return runSerialized(async () => {
-    const exploits = await fetchExecutorData();
-    const statusMap = buildStatusMap(exploits);
-
-    await updateExecutorEmbedStatusChannels(statusMap);
-
-    // Mark every enabled row as just-refreshed so the per-row scheduler waits.
-    const now = Date.now();
-    const rows = db
-      .prepare(
-        `SELECT guildId, channelId, executorName FROM executorEmbedStatusChannels WHERE enabled = 1`,
-      )
-      .all() as { guildId: string; channelId: string; executorName: string }[];
-    for (const row of rows) {
-      lastEmbedRefreshAt.set(embedRowKey(row), now);
-    }
+function orderCards(cards: readonly EmbedStatusCard[]): EmbedStatusCard[] {
+  return [...cards].sort((a, b) => {
+    const left = normalizeName(a.executorName);
+    const right = normalizeName(b.executorName);
+    return left < right ? -1 : left > right ? 1 : 0;
   });
 }
 
-let embedSchedulerRunning = false;
+function packByBaseCost(
+  cards: readonly EmbedStatusCard[],
+  snapshot: ExecutorStatusSnapshot,
+  nowUnix: number,
+  limits: EmbedPlanLimits,
+): PlannedEntry[][] {
+  const messages: PlannedEntry[][] = [];
+  let current: PlannedEntry[] = [];
+  let components = 0;
+  let textChars = 0;
 
-async function embedSchedulerLoop() {
-  // Never let ticks overlap: if the previous tick (or its queued refresh) is
-  // still in-flight, skip this one instead of queueing up more fetches.
-  if (embedSchedulerRunning) return;
-  embedSchedulerRunning = true;
-  try {
-    await runSerialized(async () => {
-      try {
-        await runEmbedSchedulerTick();
-      } catch (e) {
-        if (isTimeoutError(e)) {
-          // The WEAO API did not answer in time. The embeds keep their last
-          // state until the next tick — an expected condition on a slow
-          // network, not a defect worth a stack trace.
-          logger.warn("Embed scheduler tick skipped — the WEAO API timed out");
-        } else {
-          logger.error("Embed scheduler tick failed:", e);
+  const flush = () => {
+    if (current.length > 0) messages.push(current);
+    current = [];
+    components = 0;
+    textChars = 0;
+  };
+
+  for (const card of orderCards(cards)) {
+    const container = buildEmbedStatusContainer(card, snapshot, nowUnix);
+    const entry: PlannedEntry = { card, container, textChars: countV2TextChars(container) };
+    const cost = countV2Components(container) + (card.customContent.trim() ? 1 : 0);
+
+    const fits =
+      current.length > 0 &&
+      current.length + 1 <= limits.maxContainers &&
+      components + cost <= limits.maxComponents &&
+      textChars + entry.textChars <= limits.maxTextChars;
+    if (!fits) flush();
+
+    const exceedsAlone =
+      1 > limits.maxContainers ||
+      cost > limits.maxComponents ||
+      entry.textChars > limits.maxTextChars;
+    if (exceedsAlone) {
+      logger.warn(
+        `Embed Status card for ${card.executorName} exceeds a Discord v2 limit on its own (components ${cost}/${limits.maxComponents}, text ${entry.textChars}/${limits.maxTextChars}) - rendering it alone`,
+      );
+      messages.push([entry]);
+      continue;
+    }
+
+    current.push(entry);
+    components += cost;
+    textChars += entry.textChars;
+  }
+  flush();
+
+  return messages;
+}
+
+/**
+ * Give each card's custom content its share of the text budget left in its
+ * message, rolling an unused share forward to the next card.
+ */
+function fillCustomContent(entries: PlannedEntry[], maxTextChars: number): ContainerBuilder[] {
+  let remaining = maxTextChars - entries.reduce((sum, entry) => sum + entry.textChars, 0);
+  const withCustom = entries.filter((entry) => entry.card.customContent.trim());
+
+  withCustom.forEach((entry, index) => {
+    const allowance = Math.floor(remaining / (withCustom.length - index));
+    if (allowance <= 0) return;
+    const text = truncateText(entry.card.customContent.trim(), allowance);
+    if (!text) return;
+    entry.container.addTextDisplayComponents(new TextDisplayBuilder().setContent(text));
+    remaining -= text.length;
+  });
+
+  return entries.map((entry) => entry.container);
+}
+
+function truncateText(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  if (maxChars <= 1) return "…";
+  return `${text.slice(0, maxChars - 1).trimEnd()}…`;
+}
+
+// ─── Feed storage ────────────────────────────────────────────────────────
+
+function loadFeedCards(key: EmbedFeedKey): EmbedStatusCard[] {
+  const rows = db
+    .prepare(
+      `SELECT guildId, channelId, executorName, displayName, customContent, intervalMs
+       FROM executorEmbedStatusChannels
+       WHERE guildId = ? AND channelId = ? AND enabled = 1`,
+    )
+    .all(key.guildId, key.channelId) as (Omit<EmbedStatusCard, "intervalMs"> & { intervalMs: number | null })[];
+
+  return rows.map((row) => ({ ...row, intervalMs: normalizeEmbedIntervalMs(row.intervalMs) }));
+}
+
+function loadFeedSlots(key: EmbedFeedKey): Map<number, string> {
+  const rows = db
+    .prepare(
+      `SELECT slot, messageId FROM executorEmbedStatusMessages
+       WHERE guildId = ? AND channelId = ? AND messageId IS NOT NULL
+       ORDER BY slot`,
+    )
+    .all(key.guildId, key.channelId) as { slot: number; messageId: string }[];
+
+  return new Map(rows.map((row) => [row.slot, row.messageId]));
+}
+
+function saveFeedSlot(key: EmbedFeedKey, slot: number, messageId: string) {
+  db.prepare(
+    `INSERT INTO executorEmbedStatusMessages (guildId, channelId, slot, messageId, updatedAt)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(guildId, channelId, slot) DO UPDATE SET
+       messageId = excluded.messageId, updatedAt = excluded.updatedAt`,
+  ).run(key.guildId, key.channelId, slot, messageId, Date.now());
+}
+
+function clearFeedSlot(key: EmbedFeedKey, slot: number) {
+  db.prepare(
+    `DELETE FROM executorEmbedStatusMessages WHERE guildId = ? AND channelId = ? AND slot = ?`,
+  ).run(key.guildId, key.channelId, slot);
+}
+
+function deleteFeedSlots(key: EmbedFeedKey) {
+  db.prepare(
+    `DELETE FROM executorEmbedStatusMessages WHERE guildId = ? AND channelId = ?`,
+  ).run(key.guildId, key.channelId);
+}
+
+/** A card channel that no longer exists: disable its cards and forget its slots. */
+function disableFeed(key: EmbedFeedKey) {
+  db.prepare(
+    `UPDATE executorEmbedStatusChannels SET enabled = 0 WHERE guildId = ? AND channelId = ?`,
+  ).run(key.guildId, key.channelId);
+  deleteFeedSlots(key);
+  logger.warn(`Channel ${key.channelId} not found - disabling its Embed Status cards`);
+}
+
+// ─── Publisher (one coalescing drain) ─────────────────────────────────────
+
+type PendingFeed = { key: EmbedFeedKey; snapshot?: ExecutorStatusSnapshot };
+type EmbedWaiter = { at: number; resolve: () => void };
+
+export type EmbedFeedIo = {
+  fetchChannel: (channelId: string) => Promise<TextBasedChannel | null>;
+};
+
+const defaultFeedIo: EmbedFeedIo = {
+  fetchChannel: async (channelId) => {
+    const channel = await client.channels.fetch(channelId);
+    return channel?.isTextBased() ? channel : null;
+  },
+};
+
+const pendingFeeds = new Map<string, PendingFeed>();
+const embedWaiters: EmbedWaiter[] = [];
+const lastFeedRefreshAt = new Map<string, number>();
+let embedDrain: Promise<void> | null = null;
+let embedPassCount = 0;
+
+/**
+ * Queue a refresh for these feeds and resolve once a pass that includes them
+ * has finished.
+ *
+ * Feeds coalesce: N requests for one feed inside the same pass publish it
+ * once. A request made while a pass is running waits for the next pass, so
+ * every returned promise covers a publish that started after the request.
+ */
+export function requestEmbedRefresh(
+  keys: Iterable<EmbedFeedKey>,
+  snapshot?: ExecutorStatusSnapshot,
+): Promise<void> {
+  let requested = 0;
+  for (const key of keys) {
+    requested += 1;
+    const id = feedKeyId(key);
+    const pending = pendingFeeds.get(id);
+    if (pending) {
+      if (snapshot) pending.snapshot = snapshot;
+    } else {
+      pendingFeeds.set(id, { key, snapshot });
+    }
+  }
+  if (requested === 0) return Promise.resolve();
+
+  const done = new Promise<void>((resolve) => embedWaiters.push({ at: embedPassCount, resolve }));
+  void drainEmbedRefreshes();
+  return done;
+}
+
+function drainEmbedRefreshes(): Promise<void> {
+  if (embedDrain) return embedDrain;
+  embedDrain = (async () => {
+    try {
+      while (pendingFeeds.size > 0) {
+        const pass = new Map(pendingFeeds);
+        pendingFeeds.clear();
+        embedPassCount += 1;
+        const passNumber = embedPassCount;
+        try {
+          await publishPass(pass);
+        } finally {
+          resolveEmbedWaiters(passNumber);
         }
       }
-    });
-  } finally {
-    embedSchedulerRunning = false;
+    } catch (error) {
+      logger.error("Embed Status drain failed:", error);
+    } finally {
+      embedDrain = null;
+    }
+  })();
+  return embedDrain;
+}
+
+/** Everyone who asked before this pass started is now covered by it. */
+function resolveEmbedWaiters(passNumber: number) {
+  for (let i = embedWaiters.length - 1; i >= 0; i--) {
+    if (embedWaiters[i].at >= passNumber) continue;
+    const [waiter] = embedWaiters.splice(i, 1);
+    waiter.resolve();
   }
 }
 
-/** One pass of the embed scheduler: refresh the rows whose interval is up. */
-async function runEmbedSchedulerTick() {
-  const rows = db
-    .prepare(
-      `SELECT guildId, channelId, executorName, intervalMs FROM executorEmbedStatusChannels WHERE enabled = 1`,
-    )
-    .all() as { guildId: string; channelId: string; executorName: string; intervalMs: number | null }[];
-
-  if (rows.length === 0) return;
-
-  const due = collectDueEmbedRows(rows);
-  if (due.length === 0) return;
-
-  const exploits = await fetchExecutorData();
-  const statusMap = buildStatusMap(exploits);
-
-  // Refresh only the due rows by re-using the per-row update path
-  for (const row of due) {
-    const key = embedRowKey(row);
+async function publishPass(pass: Map<string, PendingFeed>): Promise<void> {
+  let shared: ExecutorStatusSnapshot | null = null;
+  for (const pending of pass.values()) {
     try {
-      await refreshSingleEmbedStatusRow(row, statusMap);
-      lastEmbedRefreshAt.set(key, Date.now());
+      let snapshot: ExecutorStatusSnapshot | null = pending.snapshot ?? shared;
+      if (!snapshot) {
+        snapshot = await loadSnapshot();
+        shared = snapshot;
+      }
+      await publishFeed(pending.key, snapshot);
     } catch (error) {
-      logger.error(`Embed scheduler failed for ${row.executorName} in ${row.channelId}:`, error);
+      logger.error(`Embed Status publish failed for channel ${pending.key.channelId}:`, error);
     }
   }
 }
 
-/**
- * The rows whose refresh interval has elapsed.
- *
- * Also garbage-collects the bookkeeping keys of rows that no longer exist.
- */
-function collectDueEmbedRows(
-  rows: { guildId: string; channelId: string; executorName: string; intervalMs: number | null }[],
-): typeof rows {
-  const now = Date.now();
-  const due: typeof rows = [];
-  const seenKeys = new Set<string>();
-
-  for (const row of rows) {
-    const key = embedRowKey(row);
-    seenKeys.add(key);
-    const interval = normalizeEmbedIntervalMs(row.intervalMs);
-    const last = lastEmbedRefreshAt.get(key) ?? 0;
-    if (now - last >= interval) due.push(row);
-  }
-
-  // Garbage-collect keys for rows that no longer exist
-  for (const key of Array.from(lastEmbedRefreshAt.keys())) {
-    if (!seenKeys.has(key)) lastEmbedRefreshAt.delete(key);
-  }
-
-  return due;
+async function loadSnapshot(): Promise<ExecutorStatusSnapshot> {
+  const exploits = await fetchExecutorData();
+  return snapshotOf(exploits, await fetchRobloxLiveVersion());
 }
 
 /**
- * Refresh a single Embed Status row (used by the per-row scheduler to avoid
- * re-editing every row when only a few are due).
+ * Publish one feed from its current DB state: repaint the planned messages,
+ * create the missing ones, delete surplus ones, and reset the feed clock.
+ * `io` is injectable so tests drive the real slot bookkeeping without Discord.
  */
-async function refreshSingleEmbedStatusRow(
-  row: { guildId: string; channelId: string; executorName: string },
-  statusMap: Map<string, WeaoExploit>,
-) {
-  const fullRow = db
-    .prepare(
-      `SELECT guildId, channelId, messageId, executorName, displayName, customContent, intervalMs
-       FROM executorEmbedStatusChannels
-       WHERE guildId = ? AND channelId = ? AND executorName = ? AND enabled = 1`,
-    )
-    .get(row.guildId, row.channelId, row.executorName) as EmbedStatusConfig | undefined;
+export async function publishFeed(
+  key: EmbedFeedKey,
+  snapshot: ExecutorStatusSnapshot,
+  io: EmbedFeedIo = defaultFeedIo,
+): Promise<void> {
+  const cards = loadFeedCards(key);
+  const slots = loadFeedSlots(key);
 
-  if (!fullRow) return;
+  if (cards.length === 0) {
+    await discardFeed(key, slots, io);
+    return;
+  }
 
-  fullRow.intervalMs = normalizeEmbedIntervalMs(fullRow.intervalMs);
+  const channel = await fetchFeedChannel(key, io);
+  if (!channel) return;
 
-  await applyEmbedStatusRows([fullRow], statusMap);
+  const planned = planEmbedMessages(cards, snapshot, Math.floor(Date.now() / 1000));
+  if (await syncFeedMessages(key, channel, slots, planned)) {
+    lastFeedRefreshAt.set(feedKeyId(key), Date.now());
+  }
 }
+
+async function fetchFeedChannel(key: EmbedFeedKey, io: EmbedFeedIo): Promise<TextBasedChannel | null> {
+  let channel: TextBasedChannel | null;
+  try {
+    channel = await io.fetchChannel(key.channelId);
+  } catch (error) {
+    if (errorCode(error) === 10003) {
+      disableFeed(key);
+    } else {
+      logger.error(`Failed to fetch Embed Status channel ${key.channelId}:`, error);
+    }
+    return null;
+  }
+
+  if (!channel?.isTextBased() || !channel.isSendable()) {
+    // Retry on the feed's next interval instead of every 5s tick.
+    lastFeedRefreshAt.set(feedKeyId(key), Date.now());
+    logger.warn(`Embed Status channel ${key.channelId} is not sendable - retrying next interval`);
+    return null;
+  }
+  return channel;
+}
+
+/** No cards left: delete the feed's messages and forget its slots. */
+async function discardFeed(key: EmbedFeedKey, slots: Map<number, string>, io: EmbedFeedIo) {
+  let channel: TextBasedChannel | null = null;
+  let channelGone = false;
+  try {
+    channel = await io.fetchChannel(key.channelId);
+  } catch (error) {
+    if (errorCode(error) === 10003) {
+      channelGone = true;
+    } else {
+      // Keep the slots so a later refresh request retries the deletion.
+      logger.error(`Failed to fetch Embed Status channel ${key.channelId}:`, error);
+      return;
+    }
+  }
+
+  if (channelGone) {
+    deleteFeedSlots(key);
+  } else if (channel?.isTextBased()) {
+    for (const [slot, messageId] of slots) {
+      if (await deleteSlotMessage(channel, messageId)) clearFeedSlot(key, slot);
+    }
+  } else {
+    logger.warn(`Embed Status channel ${key.channelId} is not text-based - keeping its slots`);
+    return;
+  }
+  lastFeedRefreshAt.set(feedKeyId(key), Date.now());
+}
+
+async function syncFeedMessages(
+  key: EmbedFeedKey,
+  channel: TextBasedChannel,
+  slots: Map<number, string>,
+  planned: ContainerBuilder[][],
+): Promise<boolean> {
+  let allSucceeded = true;
+  for (let slot = 0; slot < planned.length; slot++) {
+    const succeeded = await syncSlot(key, channel, slot, slots.get(slot) ?? null, planned[slot]);
+    if (!succeeded) allSucceeded = false;
+  }
+
+  // Surplus messages are only removed once every planned slot is in place:
+  // a failed publish keeps its old messages rather than losing cards.
+  if (!allSucceeded) return false;
+
+  for (const [slot, messageId] of slots) {
+    if (slot < planned.length) continue;
+    if (await deleteSlotMessage(channel, messageId)) clearFeedSlot(key, slot);
+  }
+  return true;
+}
+
+/** Bring one slot in line with its planned message. Returns false on failure. */
+async function syncSlot(
+  key: EmbedFeedKey,
+  channel: TextBasedChannel,
+  slot: number,
+  messageId: string | null,
+  containers: ContainerBuilder[],
+): Promise<boolean> {
+  try {
+    if (messageId && (await repaintSlot(channel, messageId, containers))) return true;
+    const sent = await sendV2Message(channel, containers);
+    if (!sent) return false;
+    saveFeedSlot(key, slot, sent.id);
+    return true;
+  } catch (error) {
+    if (errorCode(error) === 10008) return replaceMissingSlot(key, channel, slot, containers);
+    logger.error(`Embed Status publish failed for slot ${slot} of ${key.channelId}:`, error);
+    return false;
+  }
+}
+
+/** Repaint a message; returns false when it has to be re-sent instead. */
+async function repaintSlot(
+  channel: TextBasedChannel,
+  messageId: string,
+  containers: ContainerBuilder[],
+): Promise<boolean> {
+  const message = await channel.messages.fetch(messageId);
+  const isV2 = ((message.flags?.bitfield ?? 0) & MessageFlags.IsComponentsV2) !== 0;
+  if (!isV2) {
+    // A legacy message cannot be switched to Components v2 by editing it.
+    await message.delete().catch(() => undefined);
+    return false;
+  }
+  await message.edit({ components: containers, flags: MessageFlags.IsComponentsV2 });
+  return true;
+}
+
+async function replaceMissingSlot(
+  key: EmbedFeedKey,
+  channel: TextBasedChannel,
+  slot: number,
+  containers: ContainerBuilder[],
+): Promise<boolean> {
+  clearFeedSlot(key, slot);
+  try {
+    const sent = await sendV2Message(channel, containers);
+    if (!sent) return false;
+    saveFeedSlot(key, slot, sent.id);
+    return true;
+  } catch (error) {
+    logger.error(`Embed Status replacement failed for slot ${slot} of ${key.channelId}:`, error);
+    return false;
+  }
+}
+
+/** Delete one slot message. Returns true when it is gone for good. */
+async function deleteSlotMessage(channel: TextBasedChannel, messageId: string): Promise<boolean> {
+  try {
+    const message = await channel.messages.fetch(messageId);
+    await message.delete();
+    return true;
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === 10008 || code === 10003) return true;
+    logger.error(`Failed to delete Embed Status message ${messageId}:`, error);
+    return false;
+  }
+}
+
+// ─── Scheduler (one clock per feed) ───────────────────────────────────────
+
+let embedSchedulerTick: NodeJS.Timeout | null = null;
+let embedSchedulerRunning = false;
 
 export function startEmbedStatusScheduler() {
   if (embedSchedulerTick) {
@@ -411,4 +597,102 @@ export function startEmbedStatusScheduler() {
   logger.info(`Embed status scheduler started (tick every ${EMBED_SCHEDULER_TICK_MS / 1000}s).`);
 }
 
+async function embedSchedulerLoop() {
+  if (embedSchedulerRunning) return;
+  embedSchedulerRunning = true;
+  try {
+    await runEmbedSchedulerTick();
+  } catch (e) {
+    if (isTimeoutError(e)) {
+      logger.warn("Embed scheduler tick skipped - the WEAO API timed out");
+    } else {
+      logger.error("Embed scheduler tick failed:", e);
+    }
+  } finally {
+    embedSchedulerRunning = false;
+  }
+}
 
+async function runEmbedSchedulerTick() {
+  const rows = db
+    .prepare(
+      `SELECT guildId, channelId, intervalMs
+       FROM executorEmbedStatusChannels WHERE enabled = 1`,
+    )
+    .all() as { guildId: string; channelId: string; intervalMs: number | null }[];
+
+  const due = collectDueFeeds(rows);
+  if (due.length === 0) return;
+
+  await requestEmbedRefresh(due);
+}
+
+/**
+ * The feeds whose refresh interval has elapsed: a feed is due when any of its
+ * cards is due. Also garbage-collects clocks of feeds that no longer exist.
+ */
+function collectDueFeeds(
+  rows: { guildId: string; channelId: string; intervalMs: number | null }[],
+): EmbedFeedKey[] {
+  const now = Date.now();
+  const due = new Map<string, EmbedFeedKey>();
+  const seen = new Set<string>();
+
+  for (const row of rows) {
+    const key = { guildId: row.guildId, channelId: row.channelId };
+    const id = feedKeyId(key);
+    seen.add(id);
+    const interval = normalizeEmbedIntervalMs(row.intervalMs);
+    const last = lastFeedRefreshAt.get(id) ?? 0;
+    if (now - last >= interval) due.set(id, key);
+  }
+
+  for (const id of Array.from(lastFeedRefreshAt.keys())) {
+    if (!seen.has(id)) lastFeedRefreshAt.delete(id);
+  }
+
+  return [...due.values()];
+}
+
+// ─── Entry points ────────────────────────────────────────────────────────
+
+/** Force-refresh every enabled feed immediately. */
+export async function forceRefreshEmbeds(): Promise<void> {
+  const feeds = db
+    .prepare(
+      `SELECT DISTINCT guildId, channelId FROM executorEmbedStatusChannels WHERE enabled = 1
+       UNION
+       SELECT DISTINCT guildId, channelId FROM executorEmbedStatusMessages`,
+    )
+    .all() as EmbedFeedKey[];
+
+  await requestEmbedRefresh(feeds);
+}
+
+/**
+ * Refresh the feeds that show one of these executors, right after a WEAO
+ * update was detected for them. `snapshot` lets the caller reuse its fetch.
+ */
+export function refreshEmbedStatusForExecutors(
+  executorNames: Iterable<string>,
+  snapshot?: ExecutorStatusSnapshot,
+): Promise<void> {
+  const names = new Set(Array.from(executorNames, (name) => normalizeName(name)));
+  if (names.size === 0) return Promise.resolve();
+
+  const rows = db
+    .prepare(
+      `SELECT guildId, channelId, executorName
+       FROM executorEmbedStatusChannels WHERE enabled = 1`,
+    )
+    .all() as { guildId: string; channelId: string; executorName: string }[];
+
+  const feeds = new Map<string, EmbedFeedKey>();
+  for (const row of rows) {
+    if (!names.has(normalizeName(row.executorName))) continue;
+    const key = { guildId: row.guildId, channelId: row.channelId };
+    feeds.set(feedKeyId(key), key);
+  }
+
+  return requestEmbedRefresh(feeds.values(), snapshot);
+}

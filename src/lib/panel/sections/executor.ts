@@ -18,7 +18,10 @@ import db from "../../db";
 import { invalidateExecutorAlerts } from "../../dbCache";
 import { formatIntervalMs } from "../../constants";
 import logger from "../../logger";
-import { updateExecutorStatusChannels } from "../../../monitoring/executorStatus";
+import {
+  forceRefreshEmbeds,
+  updateExecutorStatusChannels,
+} from "../../../monitoring/executorStatus";
 import { addBackButtonRow, addPanelFooter, fetchChannelNames } from "../builders";
 import { canSendInChannel, editPanelMessage, fetchPanelChannel, textInputRow, updatePanel } from "../shared";
 import type { PanelContext } from "../sections";
@@ -201,6 +204,7 @@ export async function handleExecutorButton(
   if (interaction.customId === "panel:executor:refresh-now") {
     try {
       await updateExecutorStatusChannels();
+      await forceRefreshEmbeds();
       await interaction.reply({ content: "✅ Refresh executor สำเร็จ", flags: MessageFlags.Ephemeral });
     } catch (error) {
       logger.error("[PANEL] executor refresh failed:", error);

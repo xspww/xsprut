@@ -63,12 +63,20 @@ async function cleanupStaleChannels(guild: Guild, guildId: string) {
       actionSql: `UPDATE executorChatStatusChannels SET channelId = NULL WHERE guildId = ? AND executorName = ?`,
       actionParams: (row) => [row.executorName],
     });
-    // Delete the executor embed-status rows whose channel is gone.
+    // Delete the executor embed-status rows whose channel is gone, plus the
+    // messages their feed owned. Scoped by channelId: one stale channel must
+    // not delete the same executor's live rows in another channel.
+    cleanStaleChannelRows(guildId, isGone, {
+      table: "executorEmbedStatusMessages",
+      selectColumns: "channelId",
+      actionSql: `DELETE FROM executorEmbedStatusMessages WHERE guildId = ? AND channelId = ?`,
+      actionParams: (row) => [row.channelId],
+    });
     cleanStaleChannelRows(guildId, isGone, {
       table: "executorEmbedStatusChannels",
-      selectColumns: "executorName, channelId",
-      actionSql: `DELETE FROM executorEmbedStatusChannels WHERE guildId = ? AND executorName = ?`,
-      actionParams: (row) => [row.executorName],
+      selectColumns: "channelId",
+      actionSql: `DELETE FROM executorEmbedStatusChannels WHERE guildId = ? AND channelId = ?`,
+      actionParams: (row) => [row.channelId],
     });
     // Delete the join-alert row whose channel is gone.
     cleanStaleChannelRows(guildId, isGone, {

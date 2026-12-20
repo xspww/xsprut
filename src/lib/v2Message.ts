@@ -18,6 +18,39 @@ import {
 /** Discord counts all TextDisplay content in a v2 message against one 4,000-character budget. */
 export const V2_TEXT_BUDGET = 4_000;
 
+/** Discord accepts at most 40 components in one message, nesting included. */
+export const V2_MAX_COMPONENTS = 40;
+
+/** Discord accepts at most 10 top-level components (containers) in one message. */
+export const V2_MAX_TOP_LEVEL_COMPONENTS = 10;
+
+/**
+ * Count every component node at every nesting level. Works with component
+ * arrays, discord.js builders (`.components` / `.accessory` / `.data`) and raw
+ * JSON, mirroring `countV2TextChars`.
+ */
+export function countV2Components(components: unknown): number {
+  if (Array.isArray(components)) {
+    return components.reduce<number>((sum, component) => sum + countV2Components(component), 0);
+  }
+  if (!components || typeof components !== "object") return 0;
+
+  const node = components as Record<string, unknown>;
+  const data =
+    node.data && typeof node.data === "object" && !Array.isArray(node.data)
+      ? (node.data as Record<string, unknown>)
+      : undefined;
+  const self = data ?? node;
+  const children = Array.isArray(node.components)
+    ? node.components
+    : data && Array.isArray(data.components)
+      ? data.components
+      : [];
+  const accessory = node.accessory ?? data?.accessory;
+  const ownCount = self.type === undefined ? 0 : 1;
+  return ownCount + countV2Components(children) + countV2Components(accessory);
+}
+
 /**
  * Count the characters Discord charges against the v2 text budget. Works with
  * component arrays, discord.js builders (`.components` / `.data`) and raw JSON.
