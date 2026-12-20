@@ -1,14 +1,4 @@
-import {
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  ContainerBuilder,
-  MessageFlags,
-  ModalBuilder,
-  SeparatorBuilder,
-  TextDisplayBuilder,
-  type ButtonInteraction,
-} from "discord.js";
+import { MessageFlags, ModalBuilder, type ButtonInteraction } from "discord.js";
 import db from "../db";
 import logger from "../logger";
 import { getProtectedRoom, invalidateProtectedRoom } from "../dbCache";
@@ -25,15 +15,20 @@ import {
   type ProtectAction,
 } from "../protectRoom";
 import {
-  buildComingSoonPanel,
   buildMainMenu,
   buildProtectPanel,
-  buildStatusPanel,
   buildVerifyEditModal,
   buildVerifyPublicContainer,
   buildVerifyPanel,
+  buildVerifySetupModal,
 } from "./builders";
+import { findPanelSection, findPanelSectionByRefresh, type PanelContext } from "./sections";
+import { handleAlertsButton } from "./sections/alerts";
+import { handleExecutorButton } from "./sections/executor";
+import { handleJoinButton } from "./sections/join";
+import { handleCleanupButton } from "./sections/cleanup";
 import {
+  buildConfirmPanel,
   deleteMessageQuietly,
   deny,
   fetchPanelChannel,
@@ -57,10 +52,19 @@ export async function handlePanelButton(interaction: ButtonInteraction) {
   }
 
   const customId = interaction.customId;
+  const ctx: PanelContext = {
+    guildId,
+    channelId: interaction.channelId,
+    client: interaction.client,
+  };
 
-  if (await handleNavigationButton(interaction, guildId, customId)) return;
-  if (await handleVerifyButton(interaction, guildId, customId)) return;
+  if (await handleNavigationButton(interaction, ctx, customId)) return;
+  if (await handleVerifyButton(interaction, ctx, customId)) return;
   if (await handleProtectButton(interaction, guildId, customId)) return;
+  if (await handleAlertsButton(interaction, ctx)) return;
+  if (await handleExecutorButton(interaction, ctx)) return;
+  if (await handleJoinButton(interaction, ctx)) return;
+  if (await handleCleanupButton(interaction, ctx)) return;
 
   // Unknown
   await interaction.reply({ content: "❌ ปุ่มไม่รู้จัก", flags: MessageFlags.Ephemeral });
@@ -73,17 +77,16 @@ export async function handlePanelButton(interaction: ButtonInteraction) {
  */
 async function handleNavigationButton(
   interaction: ButtonInteraction,
-  guildId: string,
+  ctx: PanelContext,
   customId: string,
 ): Promise<boolean> {
-  // Main menu
   if (customId === "panel:main" || customId === "panel:back") {
     await updatePanel(interaction, buildMainMenu());
     return true;
   }
 
-  if (await handleRefreshButton(interaction, guildId, customId)) return true;
-  if (await handleCategoryButton(interaction, guildId, customId)) return true;
+  if (await handleRefreshButton(interaction, ctx, customId)) return true;
+  if (await handleCategoryButton(interaction, ctx, customId)) return true;
 
   return false;
 }
@@ -95,25 +98,22 @@ async function handleNavigationButton(
  */
 async function handleRefreshButton(
   interaction: ButtonInteraction,
-  guildId: string,
+  ctx: PanelContext,
   customId: string,
 ): Promise<boolean> {
   if (customId === "panel:refresh") {
     await updatePanel(interaction, buildMainMenu());
     return true;
   }
-  if (customId === "panel:refresh:verify") {
-    await updatePanel(interaction, buildVerifyPanel(guildId));
+  // Protected rooms keep a per-channel refresh id (panel:refresh:protect:<id>).
+  if (customId === "panel:refresh:protect" || customId.startsWith("panel:refresh:protect:")) {
+    const channelId = customId.split(":")[3] || null;
+    await updatePanel(interaction, await buildProtectPanel(ctx.guildId, channelId));
     return true;
   }
-  if (customId.startsWith("panel:refresh:protect")) {
-    const parts = customId.split(":");
-    const channelId = parts[3] || null;
-    await updatePanel(interaction, await buildProtectPanel(guildId, channelId));
-    return true;
-  }
-  if (customId === "panel:refresh:status") {
-    await updatePanel(interaction, buildStatusPanel(guildId));
+  const section = findPanelSectionByRefresh(customId);
+  if (section) {
+    await updatePanel(interaction, await section.build(ctx));
     return true;
   }
   return false;
@@ -126,39 +126,16 @@ async function handleRefreshButton(
  */
 async function handleCategoryButton(
   interaction: ButtonInteraction,
-  guildId: string,
+  ctx: PanelContext,
   customId: string,
 ): Promise<boolean> {
-  if (customId === "panel:verify") {
-    await updatePanel(interaction, buildVerifyPanel(guildId));
-    return true;
-  }
-  if (customId === "panel:protect") {
-    const channelId = interaction.channelId;
-    await updatePanel(interaction, await buildProtectPanel(guildId, channelId));
-    return true;
-  }
-  if (customId === "panel:status") {
-    await updatePanel(interaction, buildStatusPanel(guildId));
-    return true;
-  }
-
-  const info = COMING_SOON_PANELS[customId];
-  if (info) {
-    await updatePanel(interaction, buildComingSoonPanel(info.title, info.hint));
+  const section = findPanelSection(customId);
+  if (section) {
+    await updatePanel(interaction, await section.build(ctx));
     return true;
   }
   return false;
 }
-
-/** The sections that only point at the slash command that does the work. */
-const COMING_SOON_PANELS: Record<string, { title: string; hint: string }> = {
-  "panel:alerts": { title: "📡 Roblox Alerts", hint: "ใช้ `/robloxalert add` `/robloxalert remove` `/robloxalert list`" },
-  "panel:executor": { title: "🤖 Executor Status", hint: "ใช้ `/executorStatus track add|remove|edit` `/executorStatus config`" },
-  "panel:join": { title: "👋 Join Alert", hint: "ใช้ `/joinalert enable|disable|setchannel|setmessage`" },
-  "panel:config": { title: "⚙️ General Config", hint: "ใช้ `/config`" },
-  "panel:cleanup": { title: "🧹 Cleanup", hint: "ใช้ `/cleanup`" },
-};
 
 /**
  * The verification buttons: edit, re-post and disable.
@@ -167,9 +144,14 @@ const COMING_SOON_PANELS: Record<string, { title: string; hint: string }> = {
  */
 async function handleVerifyButton(
   interaction: ButtonInteraction,
-  guildId: string,
+  ctx: PanelContext,
   customId: string,
 ): Promise<boolean> {
+  const guildId = ctx.guildId;
+  if (customId === "panel:verify:setup") {
+    await interaction.showModal(buildVerifySetupModal(interaction.channelId));
+    return true;
+  }
   if (customId === "panel:verify:edit") {
     const cfg = getVerificationConfig(guildId);
     const modal = buildVerifyEditModal(cfg);
@@ -189,28 +171,6 @@ async function handleVerifyButton(
     return true;
   }
   return false;
-}
-
-/** A red confirmation card with confirm/cancel buttons. */
-function buildConfirmPanel(options: {
-  title: string;
-  body: string;
-  confirmCustomId: string;
-  cancelCustomId: string;
-}) {
-  const container = new ContainerBuilder().setAccentColor(0xef4444);
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(options.title),
-    new TextDisplayBuilder().setContent(options.body),
-  );
-  container.addSeparatorComponents(new SeparatorBuilder());
-  container.addActionRowComponents(
-    new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId(options.confirmCustomId).setLabel("✅ ยืนยันปิด").setStyle(ButtonStyle.Danger),
-      new ButtonBuilder().setCustomId(options.cancelCustomId).setLabel("❌ ยกเลิก").setStyle(ButtonStyle.Secondary),
-    ),
-  );
-  return container;
 }
 
 /** The "turn verification off" confirmation card. */

@@ -1,23 +1,24 @@
-import {
-  MessageFlags,
-  type ContainerBuilder,
-  type ModalSubmitInteraction,
-} from "discord.js";
+import { MessageFlags, type ModalSubmitInteraction } from "discord.js";
 import db from "../db";
-import logger from "../logger";
 import { getProtectedRoom, invalidateProtectedRoom } from "../dbCache";
 import {
+  deleteInviteCodesForGuild,
   getVerificationConfig,
   saveVerificationConfig,
   updatePanelMessageId,
   type VerificationConfig,
+  type VerificationMode,
 } from "../verifyManager";
 import { deleteLocalPanelImage, panelImageFilesForPost } from "../panelImage";
 import { sendProtectRoomNotice, updateProtectNoticeMessageId } from "../protectRoom";
 import { buildProtectPanel, buildVerifyPublicContainer, buildVerifyPanel } from "./builders";
+import { handleAlertsModal } from "./sections/alerts";
+import { handleJoinModal } from "./sections/join";
+import type { PanelContext } from "./sections";
 import {
   deleteMessageQuietly,
   deny,
+  editPanelMessage,
   fetchPanelChannel,
   isAdmin,
   type ProtectedRoomRow,
@@ -37,6 +38,11 @@ export async function handlePanelModal(interaction: ModalSubmitInteraction) {
   }
 
   const customId = interaction.customId;
+  const ctx: PanelContext = {
+    guildId,
+    channelId: interaction.channelId,
+    client: interaction.client,
+  };
 
   if (customId === "panel:verify:edit:modal") {
     await saveVerifyEditModal(interaction, guildId);
@@ -50,6 +56,12 @@ export async function handlePanelModal(interaction: ModalSubmitInteraction) {
     await saveProtectTimeoutModal(interaction, guildId, customId.split(":")[4]);
     return;
   }
+  if (customId === "panel:verify:setup:modal") {
+    await saveVerifySetupModal(interaction, ctx);
+    return;
+  }
+  if (await handleAlertsModal(interaction, ctx)) return;
+  if (await handleJoinModal(interaction, ctx)) return;
 
   await interaction.reply({ content: "❌ Modal ไม่รู้จัก", flags: MessageFlags.Ephemeral });
 }
@@ -108,6 +120,71 @@ async function saveVerifyEditModal(interaction: ModalSubmitInteraction, guildId:
 
   await editPanelMessage(interaction, [buildVerifyPanel(guildId)]);
   await interaction.reply({ content: "✅ Verification config อัปเดตแล้ว", flags: MessageFlags.Ephemeral });
+}
+
+/** Set verification up from the panel's setup modal. */
+async function saveVerifySetupModal(interaction: ModalSubmitInteraction, ctx: PanelContext) {
+  const verifiedRoleId = interaction.fields.getTextInputValue("verifiedRole").trim();
+  if (!/^\d{15,20}$/.test(verifiedRoleId)) {
+    await interaction.reply({ content: "❌ Verified role ID ต้องเป็นตัวเลข", flags: MessageFlags.Ephemeral });
+    return;
+  }
+  const modeRaw = interaction.fields.getTextInputValue("mode").trim().toLowerCase();
+  if (modeRaw !== "captcha" && modeRaw !== "code") {
+    await interaction.reply({ content: "❌ Mode ต้องเป็น captcha หรือ code", flags: MessageFlags.Ephemeral });
+    return;
+  }
+  const mode: VerificationMode = modeRaw;
+  const channelId = interaction.fields.getTextInputValue("channelId").trim() || ctx.channelId || "";
+  if (!/^\d{15,20}$/.test(channelId)) {
+    await interaction.reply({ content: "❌ Channel ID ต้องเป็นตัวเลข", flags: MessageFlags.Ephemeral });
+    return;
+  }
+  const title = interaction.fields.getTextInputValue("title").trim() || "Verify yourself";
+  const description =
+    interaction.fields.getTextInputValue("description").trim() ||
+    (mode === "code"
+      ? "Click the button below and enter the code that came with your invite."
+      : "Click the button below and solve the short captcha to unlock the server.");
+
+  const channel = await fetchPanelChannel(interaction.client, channelId);
+  if (!channel?.isSendable()) {
+    await interaction.reply({ content: "❌ ไม่สามารถส่งข้อความใน channel นั้นได้", flags: MessageFlags.Ephemeral });
+    return;
+  }
+
+  saveVerificationConfig({
+    guildId: ctx.guildId,
+    channelId,
+    verifiedRoleId,
+    unverifiedRoleId: null,
+    embedTitle: title,
+    embedDescription: description,
+    successMessage: "You're verified. Welcome to {server}!",
+    imageUrl: null,
+    verificationMode: mode,
+    createdAt: Date.now(),
+  });
+  if (mode !== "code") deleteInviteCodesForGuild(ctx.guildId);
+
+  const container = buildVerifyPublicContainer({ embedTitle: title, embedDescription: description, mode, imageUrl: null });
+  try {
+    const sent = await channel.send({
+      components: [container],
+      files: panelImageFilesForPost(null),
+      flags: MessageFlags.IsComponentsV2,
+    });
+    updatePanelMessageId(ctx.guildId, sent.id);
+  } catch (e) {
+    await interaction.reply({
+      content: `⚠️ บันทึก config แล้วแต่โพสต์ panel ไม่สำเร็จ: ${String(e)}`,
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  await editPanelMessage(interaction, [buildVerifyPanel(ctx.guildId)]);
+  await interaction.reply({ content: `✅ ตั้งค่า Verification แล้ว (${mode})`, flags: MessageFlags.Ephemeral });
 }
 
 /**
@@ -296,18 +373,4 @@ async function repostProtectNotice(
     room.actionCount ?? 0,
   );
   if (newId) updateProtectNoticeMessageId(guildId, channelId, newId);
-}
-
-/** Repaint the panel message behind the modal. Best-effort: failures log instead of hiding. */
-async function editPanelMessage(
-  interaction: ModalSubmitInteraction,
-  components: ContainerBuilder[],
-): Promise<void> {
-  try {
-    if (interaction.message) {
-      await interaction.message.edit({ components, flags: MessageFlags.IsComponentsV2 });
-    }
-  } catch (error) {
-    logger.warn("[PANEL] failed to repaint panel message behind modal:", error);
-  }
 }

@@ -1,16 +1,22 @@
 import {
   ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ContainerBuilder,
   MessageFlags,
   PermissionFlagsBits,
+  SeparatorBuilder,
+  TextDisplayBuilder,
   TextInputBuilder,
   TextInputStyle,
   type Channel,
   type Client,
-  type ContainerBuilder,
   type InteractionReplyOptions,
   type InteractionUpdateOptions,
+  type ModalSubmitInteraction,
   type TextBasedChannel,
 } from "discord.js";
+import logger from "../logger";
 
 /** Helpers shared by the panel's builders and its three handlers. */
 
@@ -104,3 +110,39 @@ export type ProtectedRoomRow = {
   noticeMessageId: string | null;
   imageUrl: string | null;
 };
+
+/** A red confirmation card with confirm/cancel buttons. */
+export function buildConfirmPanel(options: {
+  title: string;
+  body: string;
+  confirmCustomId: string;
+  cancelCustomId: string;
+}) {
+  const container = new ContainerBuilder().setAccentColor(0xef4444);
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(options.title),
+    new TextDisplayBuilder().setContent(options.body),
+  );
+  container.addSeparatorComponents(new SeparatorBuilder());
+  container.addActionRowComponents(
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId(options.confirmCustomId).setLabel("✅ ยืนยัน").setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId(options.cancelCustomId).setLabel("❌ ยกเลิก").setStyle(ButtonStyle.Secondary),
+    ),
+  );
+  return container;
+}
+
+/** Repaint the panel message behind a modal. Best-effort: failures log instead of hiding. */
+export async function editPanelMessage(
+  interaction: ModalSubmitInteraction,
+  components: ContainerBuilder[],
+): Promise<void> {
+  try {
+    if (interaction.message) {
+      await interaction.message.edit({ components, flags: MessageFlags.IsComponentsV2 });
+    }
+  } catch (error) {
+    logger.warn("[PANEL] failed to repaint panel message behind modal:", error);
+  }
+}

@@ -26,7 +26,7 @@ import { textInputRow, type ProtectedRoomRow } from "./shared";
 // ─── Shared panel chrome ────────────────────────────────────────────────────
 
 /** Separator + "Powered by" footer that closes a panel page. */
-function addPanelFooter(container: ContainerBuilder) {
+export function addPanelFooter(container: ContainerBuilder) {
   container.addSeparatorComponents(new SeparatorBuilder());
   container.addTextDisplayComponents(
     new TextDisplayBuilder().setContent("-# Powered by xspww"),
@@ -34,7 +34,7 @@ function addPanelFooter(container: ContainerBuilder) {
 }
 
 /** The Back (+ optional Refresh) button row most panel pages end with. */
-function addBackButtonRow(container: ContainerBuilder, refreshCustomId?: string) {
+export function addBackButtonRow(container: ContainerBuilder, refreshCustomId?: string) {
   const buttons = [
     new ButtonBuilder()
       .setCustomId("panel:back")
@@ -126,10 +126,16 @@ export function buildVerifyPanel(guildId: string) {
   if (!cfg) {
     container.addTextDisplayComponents(
       new TextDisplayBuilder().setContent("# 🔐 Verification"),
-      new TextDisplayBuilder().setContent("❌ ยังไม่ได้ตั้งค่า — ใช้ `/verify setup` หรือกดปุ่มด้านล่าง"),
+      new TextDisplayBuilder().setContent("❌ ยังไม่ได้ตั้งค่า — กดปุ่ม **Set up** ด้านล่าง หรือใช้ `/verify setup`"),
     );
     container.addSeparatorComponents(new SeparatorBuilder());
+    container.addActionRowComponents(
+      new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder().setCustomId("panel:verify:setup").setLabel("⚙️ Set up").setStyle(ButtonStyle.Primary),
+      ),
+    );
     addBackButtonRow(container);
+    addPanelFooter(container);
     return container;
   }
 
@@ -176,14 +182,19 @@ function addVerifySelectors(container: ContainerBuilder, mode: VerificationMode)
     new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(modeSelect),
   );
 
-  // Verified role selector
+  // Verified + unverified role selectors share one row.
   const verifiedRoleSelect = new RoleSelectMenuBuilder()
     .setCustomId("panel:verify:role:verified")
     .setPlaceholder("Verified role")
     .setMinValues(1)
     .setMaxValues(1);
+  const unverifiedRoleSelect = new RoleSelectMenuBuilder()
+    .setCustomId("panel:verify:role:unverified")
+    .setPlaceholder("Unverified role")
+    .setMinValues(1)
+    .setMaxValues(1);
   container.addActionRowComponents(
-    new ActionRowBuilder<RoleSelectMenuBuilder>().addComponents(verifiedRoleSelect),
+    new ActionRowBuilder<RoleSelectMenuBuilder>().addComponents(verifiedRoleSelect, unverifiedRoleSelect),
   );
 
   // Panel channel selector
@@ -351,6 +362,20 @@ export function buildStatusPanel(guildId: string) {
     ),
   );
   container.addSeparatorComponents(new SeparatorBuilder());
+  container.addActionRowComponents(
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId("panel:verify").setLabel("🔐 Verification").setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId("panel:protect").setLabel("🔒 Protected Room").setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId("panel:alerts").setLabel("📡 Alerts").setStyle(ButtonStyle.Secondary),
+    ),
+  );
+  container.addActionRowComponents(
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId("panel:executor").setLabel("🤖 Executor").setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId("panel:join").setLabel("👋 Join Alert").setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId("panel:config").setLabel("⚙️ Config").setStyle(ButtonStyle.Secondary),
+    ),
+  );
   addBackButtonRow(container, "panel:refresh:status");
   addPanelFooter(container);
   return container;
@@ -426,6 +451,50 @@ export function buildVerifyEditModal(cfg: ReturnType<typeof getVerificationConfi
       required: false,
       maxLength: 30,
       value: cfg?.unverifiedRoleId ?? "",
+    }),
+  );
+  return modal;
+}
+
+// ─── Setup modal: Verification (not configured yet) ─────────────────────────
+export function buildVerifySetupModal(currentChannelId?: string | null) {
+  const modal = new ModalBuilder()
+    .setCustomId("panel:verify:setup:modal")
+    .setTitle("Set up Verification");
+
+  modal.addComponents(
+    textInputRow({
+      customId: "verifiedRole",
+      label: "Verified role ID (ตัวเลข)",
+      required: true,
+      maxLength: 30,
+    }),
+    textInputRow({
+      customId: "mode",
+      label: "Mode — captcha หรือ code",
+      required: true,
+      maxLength: 10,
+      value: "captcha",
+    }),
+    textInputRow({
+      customId: "channelId",
+      label: "Panel channel ID (ว่าง = channel นี้)",
+      required: false,
+      maxLength: 30,
+      value: currentChannelId ?? "",
+    }),
+    textInputRow({
+      customId: "title",
+      label: "Panel title",
+      required: false,
+      maxLength: 100,
+    }),
+    textInputRow({
+      customId: "description",
+      label: "Panel description",
+      required: false,
+      maxLength: 500,
+      style: TextInputStyle.Paragraph,
     }),
   );
   return modal;

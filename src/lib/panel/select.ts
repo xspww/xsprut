@@ -15,6 +15,9 @@ import logger from "../logger";
 import { panelImageFilesForPost } from "../panelImage";
 import { buildVerifyPanel, buildProtectPanel, buildVerifyPublicContainer } from "./builders";
 import { deleteMessageQuietly, deny, fetchPanelChannel, isAdmin, updatePanel } from "./shared";
+import { handleAlertsSelect } from "./sections/alerts";
+import { handleExecutorSelect } from "./sections/executor";
+import type { PanelContext } from "./sections";
 
 /** The select menus of the panel: string, role and channel pickers. */
 
@@ -35,6 +38,11 @@ export async function handlePanelSelect(interaction: PanelSelectInteraction) {
   }
 
   const customId = interaction.customId;
+  const ctx: PanelContext = {
+    guildId,
+    channelId: interaction.channelId,
+    client: interaction.client,
+  };
 
   // ── Protect room select ──
   if (customId === "panel:protect:select") {
@@ -55,10 +63,21 @@ export async function handlePanelSelect(interaction: PanelSelectInteraction) {
     return;
   }
 
+  // ── Verify unverified role select (role) ──
+  if (customId === "panel:verify:role:unverified") {
+    await applyUnverifiedRole(interaction, guildId);
+    return;
+  }
+
   // ── Verify channel select (channel) ──
   if (customId === "panel:verify:channel") {
     await applyVerifyChannel(interaction, guildId);
     return;
+  }
+
+  if (interaction.isStringSelectMenu()) {
+    if (await handleAlertsSelect(interaction, ctx)) return;
+    if (await handleExecutorSelect(interaction, ctx)) return;
   }
 
   await interaction.reply({ content: "❌ Select ไม่รู้จัก", flags: MessageFlags.Ephemeral });
@@ -81,6 +100,26 @@ async function applyVerifiedRole(
     return;
   }
   saveVerificationConfig({ ...cfg, verifiedRoleId: roleId });
+  await updatePanel(interaction, buildVerifyPanel(guildId));
+}
+
+/** Change the role verification removes from a member. */
+async function applyUnverifiedRole(
+  interaction: PanelSelectInteraction,
+  guildId: string,
+) {
+  const roleId =
+    interaction.values?.[0] ?? ("roles" in interaction ? interaction.roles.first()?.id : undefined);
+  if (!roleId) {
+    await interaction.reply({ content: "❌ ไม่ได้เลือก role", flags: MessageFlags.Ephemeral });
+    return;
+  }
+  const cfg = getVerificationConfig(guildId);
+  if (!cfg) {
+    await interaction.reply({ content: "❌ ยังไม่ได้ตั้งค่า", flags: MessageFlags.Ephemeral });
+    return;
+  }
+  saveVerificationConfig({ ...cfg, unverifiedRoleId: roleId });
   await updatePanel(interaction, buildVerifyPanel(guildId));
 }
 
@@ -149,11 +188,33 @@ async function applyVerifyChannel(
   const oldChannelId = cfg.channelId;
   saveVerificationConfig({ ...cfg, channelId });
 
-  // If channel changed, delete old panel message (user can Re-post to new channel)
+  // Move the public panel to the new channel instead of leaving the admin to
+  // press Re-post by hand. With no public message there is nothing to move.
   if (oldChannelId !== channelId && cfg.panelMessageId) {
     const oldChannel = await fetchPanelChannel(interaction.client, oldChannelId);
     await deleteMessageQuietly(oldChannel, cfg.panelMessageId);
-    updatePanelMessageId(guildId, null);
+    const newChannel = await fetchPanelChannel(interaction.client, channelId);
+    if (newChannel?.isSendable()) {
+      const container = buildVerifyPublicContainer({
+        embedTitle: cfg.embedTitle,
+        embedDescription: cfg.embedDescription,
+        mode: cfg.verificationMode,
+        imageUrl: cfg.imageUrl,
+      });
+      try {
+        const sent = await newChannel.send({
+          components: [container],
+          files: panelImageFilesForPost(cfg.imageUrl),
+          flags: MessageFlags.IsComponentsV2,
+        });
+        updatePanelMessageId(guildId, sent.id);
+      } catch (e) {
+        logger.warn(`[PANEL] re-post after channel change failed: ${e}`);
+        updatePanelMessageId(guildId, null);
+      }
+    } else {
+      updatePanelMessageId(guildId, null);
+    }
   }
 
   await updatePanel(interaction, buildVerifyPanel(guildId));
