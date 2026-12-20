@@ -1,6 +1,7 @@
 import {
   MessageFlags,
   type ChannelSelectMenuInteraction,
+  type ContainerBuilder,
   type RoleSelectMenuInteraction,
   type StringSelectMenuInteraction,
 } from "discord.js";
@@ -13,10 +14,17 @@ import {
 } from "../verifyManager";
 import logger from "../logger";
 import { panelImageFilesForPost } from "../panelImage";
-import { buildVerifyPanel, buildProtectPanel, buildVerifyPublicContainer } from "./builders";
+import {
+  buildVerifyPanel,
+  buildProtectPanel,
+  buildVerifyPublicContainer,
+  buildVerifySetupPicker,
+} from "./builders";
+import { getVerifyDraft, setVerifyDraft, type VerifyDraft } from "./draft";
 import { deleteMessageQuietly, deny, fetchPanelChannel, isAdmin, updatePanel } from "./shared";
-import { handleAlertsSelect } from "./sections/alerts";
-import { handleExecutorSelect } from "./sections/executor";
+import { buildAlertsAddPicker, handleAlertsSelect } from "./sections/alerts";
+import { buildExecutorAddPicker, handleExecutorSelect } from "./sections/executor";
+import { buildJoinSetupPicker } from "./sections/join";
 import type { PanelContext } from "./sections";
 
 /** The select menus of the panel: string, role and channel pickers. */
@@ -43,6 +51,8 @@ export async function handlePanelSelect(interaction: PanelSelectInteraction) {
     channelId: interaction.channelId,
     client: interaction.client,
   };
+
+  if (await handleSetupPickerSelect(interaction, ctx)) return;
 
   // ── Protect room select ──
   if (customId === "panel:protect:select") {
@@ -81,6 +91,52 @@ export async function handlePanelSelect(interaction: PanelSelectInteraction) {
   }
 
   await interaction.reply({ content: "❌ Select ไม่รู้จัก", flags: MessageFlags.Ephemeral });
+}
+
+const ADD_CHANNEL_PICKERS: Record<string, (channelId?: string | null) => ContainerBuilder> = {
+  "panel:alerts:add:channel": buildAlertsAddPicker,
+  "panel:executor:add:channel": buildExecutorAddPicker,
+  "panel:join:setup:channel": buildJoinSetupPicker,
+};
+
+/** The picker selects that precede a modal — modals cannot hold select menus. */
+async function handleSetupPickerSelect(
+  interaction: PanelSelectInteraction,
+  ctx: PanelContext,
+): Promise<boolean> {
+  if (interaction.customId.startsWith("panel:verify:setup:")) {
+    return applyVerifyDraftPick(interaction, ctx);
+  }
+  const build = ADD_CHANNEL_PICKERS[interaction.customId];
+  if (!build) return false;
+  await updatePanel(interaction, build(interaction.values[0]));
+  return true;
+}
+
+/** Persist one pick before repainting — the modal reads the draft on submit. */
+async function applyVerifyDraftPick(
+  interaction: PanelSelectInteraction,
+  ctx: PanelContext,
+): Promise<boolean> {
+  const value = interaction.values[0];
+  if (!value) {
+    await interaction.reply({ content: "❌ ไม่ได้เลือกค่า", flags: MessageFlags.Ephemeral });
+    return true;
+  }
+  let patch: VerifyDraft;
+  if (interaction.customId === "panel:verify:setup:mode") {
+    patch = { mode: value === "code" ? "code" : "captcha" };
+  } else if (interaction.customId === "panel:verify:setup:role") {
+    patch = { roleId: value };
+  } else {
+    patch = { channelId: value };
+  }
+  setVerifyDraft(ctx.guildId, interaction.user.id, patch);
+  await updatePanel(
+    interaction,
+    buildVerifySetupPicker(ctx.channelId, getVerifyDraft(ctx.guildId, interaction.user.id)),
+  );
+  return true;
 }
 
 /** Change the role the verification grants. */

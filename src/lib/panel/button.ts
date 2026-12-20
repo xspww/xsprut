@@ -21,7 +21,9 @@ import {
   buildVerifyPublicContainer,
   buildVerifyPanel,
   buildVerifySetupModal,
+  buildVerifySetupPicker,
 } from "./builders";
+import { getVerifyDraft, setVerifyDraft } from "./draft";
 import { findPanelSection, findPanelSectionByRefresh, type PanelContext } from "./sections";
 import { handleAlertsButton } from "./sections/alerts";
 import { handleExecutorButton } from "./sections/executor";
@@ -149,7 +151,18 @@ async function handleVerifyButton(
 ): Promise<boolean> {
   const guildId = ctx.guildId;
   if (customId === "panel:verify:setup") {
-    await interaction.showModal(buildVerifySetupModal(interaction.channelId));
+    setVerifyDraft(guildId, interaction.user.id, {
+      channelId: interaction.channelId ?? undefined,
+      mode: "captcha",
+    });
+    await updatePanel(
+      interaction,
+      buildVerifySetupPicker(interaction.channelId, getVerifyDraft(guildId, interaction.user.id)),
+    );
+    return true;
+  }
+  if (customId === "panel:verify:setup:continue") {
+    await interaction.showModal(buildVerifySetupModal());
     return true;
   }
   if (customId === "panel:verify:edit") {

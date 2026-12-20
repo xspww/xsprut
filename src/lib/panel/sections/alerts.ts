@@ -2,6 +2,7 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ChannelSelectMenuBuilder,
   ContainerBuilder,
   MessageFlags,
   ModalBuilder,
@@ -15,8 +16,8 @@ import {
 } from "discord.js";
 import db from "../../db";
 import { invalidateAlerts } from "../../dbCache";
-import { addBackButtonRow, addPanelFooter } from "../builders";
-import { editPanelMessage, textInputRow, updatePanel } from "../shared";
+import { addBackButtonRow, addPanelFooter, fetchChannelNames } from "../builders";
+import { canSendInChannel, editPanelMessage, fetchPanelChannel, textInputRow, updatePanel } from "../shared";
 import type { PanelContext } from "../sections";
 
 /** The Roblox update-alert section of the panel. */
@@ -60,21 +61,67 @@ export function buildAlertsPanel(guildId: string, ctx: PanelContext) {
   return container;
 }
 
-function buildRemoveSelect(guildId: string) {
+/** Pick the destination channel before the Add modal — modals cannot hold selects. */
+export function buildAlertsAddPicker(channelId?: string | null) {
+  const container = new ContainerBuilder().setAccentColor(0x5865f2);
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(
+      "# ➕ เพิ่ม Roblox Alert\nเลือก channel ที่จะรับ alert แล้วกด **Continue**",
+    ),
+  );
+  container.addSeparatorComponents(new SeparatorBuilder());
+  container.addActionRowComponents(
+    new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(
+      new ChannelSelectMenuBuilder()
+        .setCustomId("panel:alerts:add:channel")
+        .setPlaceholder("เลือก channel")
+        .setMinValues(1)
+        .setMaxValues(1)
+        .setChannelTypes([0]),
+    ),
+  );
+  container.addActionRowComponents(
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`panel:alerts:add:modal:${channelId ?? ""}`)
+        .setLabel("✅ Continue")
+        .setStyle(ButtonStyle.Success)
+        .setDisabled(!channelId),
+    ),
+  );
+  addBackButtonRow(container, "panel:refresh:alerts");
+  addPanelFooter(container);
+  return container;
+}
+
+function buildAlertsAddModal(channelId: string) {
+  const modal = new ModalBuilder()
+    .setCustomId(`panel:alerts:add:modal:${channelId}`)
+    .setTitle("Add Roblox Alert");
+  modal.addComponents(
+    textInputRow({ customId: "robloxChannel", label: "Roblox channel (LIVE / ZBeta)", required: true, maxLength: 30 }),
+    textInputRow({ customId: "message", label: "ข้อความกำหนดเอง (optional)", required: false, maxLength: 500 }),
+  );
+  return modal;
+}
+
+async function buildRemoveSelect(guildId: string) {
   const rows = db
     .prepare(
       `SELECT channelId, robloxChannel FROM alerts
        WHERE guildId = ? AND enabled = 1 ORDER BY robloxChannel, channelId LIMIT 25`,
     )
     .all(guildId) as { channelId: string; robloxChannel: string }[];
+  const names = await fetchChannelNames(guildId);
 
   const select = new StringSelectMenuBuilder()
     .setCustomId("panel:alerts:remove:select")
     .setPlaceholder("เลือก alert ที่จะลบ");
   for (const row of rows) {
+    const name = names.get(row.channelId) ?? row.channelId;
     select.addOptions(
       new StringSelectMenuOptionBuilder()
-        .setLabel(`${row.robloxChannel} → #${row.channelId}`.slice(0, 100))
+        .setLabel(`${row.robloxChannel} → #${name}`.slice(0, 100))
         .setValue(`${row.channelId}|${row.robloxChannel}`),
     );
   }
@@ -96,21 +143,16 @@ export async function handleAlertsButton(
   ctx: PanelContext,
 ): Promise<boolean> {
   if (interaction.customId === "panel:alerts:add") {
-    const modal = new ModalBuilder()
-      .setCustomId("panel:alerts:add:modal")
-      .setTitle("Add Roblox Alert");
-    modal.addComponents(
-      textInputRow({ customId: "robloxChannel", label: "Roblox channel (LIVE / ZBeta)", required: true, maxLength: 30 }),
-      textInputRow({
-        customId: "channelId",
-        label: "Discord channel ID (ว่าง = channel นี้)",
-        required: false,
-        maxLength: 30,
-        value: ctx.channelId ?? "",
-      }),
-      textInputRow({ customId: "message", label: "ข้อความกำหนดเอง (optional)", required: false, maxLength: 500 }),
-    );
-    await interaction.showModal(modal);
+    await updatePanel(interaction, buildAlertsAddPicker());
+    return true;
+  }
+  if (interaction.customId.startsWith("panel:alerts:add:modal:")) {
+    const channelId = interaction.customId.slice("panel:alerts:add:modal:".length);
+    if (!/^\d{15,20}$/.test(channelId)) {
+      await interaction.reply({ content: "❌ Channel ไม่ถูกต้อง", flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    await interaction.showModal(buildAlertsAddModal(channelId));
     return true;
   }
   if (interaction.customId === "panel:alerts:remove") {
@@ -121,7 +163,7 @@ export async function handleAlertsButton(
       await interaction.reply({ content: "ℹ️ ไม่มี Roblox alert ที่จะลบ", flags: MessageFlags.Ephemeral });
       return true;
     }
-    await updatePanel(interaction, buildRemoveSelect(ctx.guildId));
+    await updatePanel(interaction, await buildRemoveSelect(ctx.guildId));
     return true;
   }
   return false;
@@ -155,19 +197,28 @@ export async function handleAlertsModal(
   interaction: ModalSubmitInteraction,
   ctx: PanelContext,
 ): Promise<boolean> {
-  if (interaction.customId !== "panel:alerts:add:modal") return false;
+  if (!interaction.customId.startsWith("panel:alerts:add:modal:")) return false;
 
+  const channelId = interaction.customId.slice("panel:alerts:add:modal:".length);
   const robloxChannel = interaction.fields.getTextInputValue("robloxChannel").trim();
-  const channelId = interaction.fields.getTextInputValue("channelId").trim() || ctx.channelId || "";
   if (!robloxChannel) {
     await interaction.reply({ content: "❌ Roblox channel ห้ามว่าง", flags: MessageFlags.Ephemeral });
     return true;
   }
   if (!/^\d{15,20}$/.test(channelId)) {
-    await interaction.reply({ content: "❌ Channel ID ต้องเป็นตัวเลข", flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: "❌ Channel ไม่ถูกต้อง", flags: MessageFlags.Ephemeral });
     return true;
   }
   const message = interaction.fields.getTextInputValue("message").trim();
+
+  const channel = await fetchPanelChannel(interaction.client, channelId);
+  if (!canSendInChannel(channel, interaction.guild)) {
+    await interaction.reply({
+      content: "❌ บอทไม่มีสิทธิ์ **View Channel** และ **Send Messages** ใน channel นั้น กรุณาให้สิทธิ์ก่อนเพิ่ม alert",
+      flags: MessageFlags.Ephemeral,
+    });
+    return true;
+  }
 
   db.prepare(
     `INSERT INTO alerts (channelId, guildId, robloxChannel, customContent)

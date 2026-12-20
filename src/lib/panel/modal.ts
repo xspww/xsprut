@@ -7,11 +7,11 @@ import {
   saveVerificationConfig,
   updatePanelMessageId,
   type VerificationConfig,
-  type VerificationMode,
 } from "../verifyManager";
 import { deleteLocalPanelImage, panelImageFilesForPost } from "../panelImage";
 import { sendProtectRoomNotice, updateProtectNoticeMessageId } from "../protectRoom";
 import { buildProtectPanel, buildVerifyPublicContainer, buildVerifyPanel } from "./builders";
+import { clearVerifyDraft, getVerifyDraft } from "./draft";
 import { handleAlertsModal } from "./sections/alerts";
 import { handleJoinModal } from "./sections/join";
 import type { PanelContext } from "./sections";
@@ -122,22 +122,21 @@ async function saveVerifyEditModal(interaction: ModalSubmitInteraction, guildId:
   await interaction.reply({ content: "✅ Verification config อัปเดตแล้ว", flags: MessageFlags.Ephemeral });
 }
 
-/** Set verification up from the panel's setup modal. */
+/** Set verification up from the picks made in the setup picker. */
 async function saveVerifySetupModal(interaction: ModalSubmitInteraction, ctx: PanelContext) {
-  const verifiedRoleId = interaction.fields.getTextInputValue("verifiedRole").trim();
-  if (!/^\d{15,20}$/.test(verifiedRoleId)) {
-    await interaction.reply({ content: "❌ Verified role ID ต้องเป็นตัวเลข", flags: MessageFlags.Ephemeral });
-    return;
-  }
-  const modeRaw = interaction.fields.getTextInputValue("mode").trim().toLowerCase();
-  if (modeRaw !== "captcha" && modeRaw !== "code") {
-    await interaction.reply({ content: "❌ Mode ต้องเป็น captcha หรือ code", flags: MessageFlags.Ephemeral });
-    return;
-  }
-  const mode: VerificationMode = modeRaw;
-  const channelId = interaction.fields.getTextInputValue("channelId").trim() || ctx.channelId || "";
-  if (!/^\d{15,20}$/.test(channelId)) {
-    await interaction.reply({ content: "❌ Channel ID ต้องเป็นตัวเลข", flags: MessageFlags.Ephemeral });
+  const draft = getVerifyDraft(ctx.guildId, interaction.user.id);
+  const roleId = draft?.roleId ?? "";
+  const channelId = draft?.channelId ?? "";
+  const mode = draft?.mode;
+  if (
+    !mode ||
+    !/^\d{15,20}$/.test(roleId) ||
+    !/^\d{15,20}$/.test(channelId)
+  ) {
+    await interaction.reply({
+      content: "❌ ข้อมูลตั้งค่าไม่ครบ — กด **Set up** แล้วเลือก Role, Channel และ Mode ใหม่",
+      flags: MessageFlags.Ephemeral,
+    });
     return;
   }
   const title = interaction.fields.getTextInputValue("title").trim() || "Verify yourself";
@@ -156,7 +155,7 @@ async function saveVerifySetupModal(interaction: ModalSubmitInteraction, ctx: Pa
   saveVerificationConfig({
     guildId: ctx.guildId,
     channelId,
-    verifiedRoleId,
+    verifiedRoleId: roleId,
     unverifiedRoleId: null,
     embedTitle: title,
     embedDescription: description,
@@ -166,6 +165,7 @@ async function saveVerifySetupModal(interaction: ModalSubmitInteraction, ctx: Pa
     createdAt: Date.now(),
   });
   if (mode !== "code") deleteInviteCodesForGuild(ctx.guildId);
+  clearVerifyDraft(ctx.guildId, interaction.user.id);
 
   const container = buildVerifyPublicContainer({ embedTitle: title, embedDescription: description, mode, imageUrl: null });
   try {

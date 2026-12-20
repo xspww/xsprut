@@ -2,6 +2,7 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ChannelSelectMenuBuilder,
   ContainerBuilder,
   MessageFlags,
   ModalBuilder,
@@ -13,7 +14,14 @@ import {
 import db from "../../db";
 import config from "../../config";
 import { addBackButtonRow, addPanelFooter } from "../builders";
-import { buildConfirmPanel, editPanelMessage, textInputRow, updatePanel } from "../shared";
+import {
+  buildConfirmPanel,
+  canSendInChannel,
+  editPanelMessage,
+  fetchPanelChannel,
+  textInputRow,
+  updatePanel,
+} from "../shared";
 import type { PanelContext } from "../sections";
 
 /** The new-member join-alert section of the panel. */
@@ -66,25 +74,68 @@ function buildDisableConfirm() {
   });
 }
 
+/** Pick the greeting channel before the modal — modals cannot hold selects. */
+export function buildJoinSetupPicker(channelId?: string | null) {
+  const container = new ContainerBuilder().setAccentColor(0x22c55e);
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(
+      "# ⚙️ ตั้งค่า Join Alert\nเลือก channel สำหรับข้อความต้อนรับ แล้วกด **Continue**",
+    ),
+  );
+  container.addSeparatorComponents(new SeparatorBuilder());
+  container.addActionRowComponents(
+    new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(
+      new ChannelSelectMenuBuilder()
+        .setCustomId("panel:join:setup:channel")
+        .setPlaceholder("เลือก channel")
+        .setMinValues(1)
+        .setMaxValues(1)
+        .setChannelTypes([0]),
+    ),
+  );
+  container.addActionRowComponents(
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`panel:join:setup:modal:${channelId ?? ""}`)
+        .setLabel("✅ Continue")
+        .setStyle(ButtonStyle.Success)
+        .setDisabled(!channelId),
+    ),
+  );
+  addBackButtonRow(container, "panel:refresh:join");
+  addPanelFooter(container);
+  return container;
+}
+
+function buildJoinSetupModal(channelId: string) {
+  const modal = new ModalBuilder()
+    .setCustomId(`panel:join:setup:modal:${channelId}`)
+    .setTitle("Set up Join Alert");
+  modal.addComponents(
+    textInputRow({ customId: "message", label: "ข้อความต้อนรับ (optional)", required: false, maxLength: 500 }),
+  );
+  return modal;
+}
+
 export async function handleJoinButton(
   interaction: ButtonInteraction,
   ctx: PanelContext,
 ): Promise<boolean> {
   if (interaction.customId === "panel:join:setup" || interaction.customId === "panel:join:edit") {
-    const modal = new ModalBuilder()
-      .setCustomId("panel:join:setup:modal")
-      .setTitle("Set up Join Alert");
-    modal.addComponents(
-      textInputRow({
-        customId: "channelId",
-        label: "Discord channel ID (ว่าง = channel นี้)",
-        required: false,
-        maxLength: 30,
-        value: ctx.channelId ?? "",
-      }),
-      textInputRow({ customId: "message", label: "ข้อความต้อนรับ (optional)", required: false, maxLength: 500 }),
-    );
-    await interaction.showModal(modal);
+    if (!config.ENABLE_GUILD_MEMBERS_INTENT) {
+      await interaction.reply({ content: INTENT_WARNING, flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    await updatePanel(interaction, buildJoinSetupPicker());
+    return true;
+  }
+  if (interaction.customId.startsWith("panel:join:setup:modal:")) {
+    const channelId = interaction.customId.slice("panel:join:setup:modal:".length);
+    if (!/^\d{15,20}$/.test(channelId)) {
+      await interaction.reply({ content: "❌ Channel ไม่ถูกต้อง", flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    await interaction.showModal(buildJoinSetupModal(channelId));
     return true;
   }
   if (interaction.customId === "panel:join:disable") {
@@ -104,14 +155,27 @@ export async function handleJoinModal(
   interaction: ModalSubmitInteraction,
   ctx: PanelContext,
 ): Promise<boolean> {
-  if (interaction.customId !== "panel:join:setup:modal") return false;
+  if (!interaction.customId.startsWith("panel:join:setup:modal:")) return false;
+  if (!config.ENABLE_GUILD_MEMBERS_INTENT) {
+    await interaction.reply({ content: INTENT_WARNING, flags: MessageFlags.Ephemeral });
+    return true;
+  }
 
-  const channelId = interaction.fields.getTextInputValue("channelId").trim() || ctx.channelId || "";
+  const channelId = interaction.customId.slice("panel:join:setup:modal:".length);
   if (!/^\d{15,20}$/.test(channelId)) {
-    await interaction.reply({ content: "❌ Channel ID ต้องเป็นตัวเลข", flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: "❌ Channel ไม่ถูกต้อง", flags: MessageFlags.Ephemeral });
     return true;
   }
   const message = interaction.fields.getTextInputValue("message").trim();
+
+  const channel = await fetchPanelChannel(interaction.client, channelId);
+  if (!canSendInChannel(channel, interaction.guild)) {
+    await interaction.reply({
+      content: "❌ บอทไม่มีสิทธิ์ **View Channel** และ **Send Messages** ใน channel นั้น กรุณาให้สิทธิ์ก่อนเปิด Join Alert",
+      flags: MessageFlags.Ephemeral,
+    });
+    return true;
+  }
 
   db.prepare(
     `INSERT INTO memberJoinAlerts (guildId, channelId, customMessage, enabled)

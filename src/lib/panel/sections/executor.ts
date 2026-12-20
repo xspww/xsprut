@@ -2,6 +2,7 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ChannelSelectMenuBuilder,
   ContainerBuilder,
   MessageFlags,
   ModalBuilder,
@@ -18,8 +19,8 @@ import { invalidateExecutorAlerts } from "../../dbCache";
 import { formatIntervalMs } from "../../constants";
 import logger from "../../logger";
 import { updateExecutorStatusChannels } from "../../../monitoring/executorStatus";
-import { addBackButtonRow, addPanelFooter } from "../builders";
-import { editPanelMessage, textInputRow, updatePanel } from "../shared";
+import { addBackButtonRow, addPanelFooter, fetchChannelNames } from "../builders";
+import { canSendInChannel, editPanelMessage, fetchPanelChannel, textInputRow, updatePanel } from "../shared";
 import type { PanelContext } from "../sections";
 
 /** The executor-status section of the panel. */
@@ -116,21 +117,67 @@ export function buildExecutorPanel(guildId: string, ctx: PanelContext) {
   return container;
 }
 
-function buildRemoveSelect(guildId: string) {
+/** Pick the destination channel before the Add modal — modals cannot hold selects. */
+export function buildExecutorAddPicker(channelId?: string | null) {
+  const container = new ContainerBuilder().setAccentColor(0x5865f2);
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(
+      "# ➕ เพิ่ม Executor Alert\nเลือก channel ที่จะรับ alert แล้วกด **Continue**",
+    ),
+  );
+  container.addSeparatorComponents(new SeparatorBuilder());
+  container.addActionRowComponents(
+    new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(
+      new ChannelSelectMenuBuilder()
+        .setCustomId("panel:executor:add:channel")
+        .setPlaceholder("เลือก channel")
+        .setMinValues(1)
+        .setMaxValues(1)
+        .setChannelTypes([0]),
+    ),
+  );
+  container.addActionRowComponents(
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`panel:executor:add:modal:${channelId ?? ""}`)
+        .setLabel("✅ Continue")
+        .setStyle(ButtonStyle.Success)
+        .setDisabled(!channelId),
+    ),
+  );
+  addBackButtonRow(container, "panel:refresh:executor");
+  addPanelFooter(container);
+  return container;
+}
+
+function buildExecutorAddModal(channelId: string) {
+  const modal = new ModalBuilder()
+    .setCustomId(`panel:executor:add:modal:${channelId}`)
+    .setTitle("Add Executor Alert");
+  modal.addComponents(
+    textInputRow({ customId: "executorName", label: "Executor name", required: true, maxLength: 100 }),
+    textInputRow({ customId: "customContent", label: "ข้อความกำหนดเอง (optional)", required: false, maxLength: 1500 }),
+  );
+  return modal;
+}
+
+async function buildRemoveSelect(guildId: string) {
   const rows = db
     .prepare(
       `SELECT channelId, executorName, displayName FROM executorAlerts
        WHERE guildId = ? AND enabled = 1 ORDER BY executorName LIMIT 25`,
     )
     .all(guildId) as { channelId: string; executorName: string; displayName: string }[];
+  const names = await fetchChannelNames(guildId);
 
   const select = new StringSelectMenuBuilder()
     .setCustomId("panel:executor:remove:select")
     .setPlaceholder("เลือก alert ที่จะลบ");
   for (const row of rows) {
+    const name = names.get(row.channelId) ?? row.channelId;
     select.addOptions(
       new StringSelectMenuOptionBuilder()
-        .setLabel(`${row.displayName || row.executorName} → #${row.channelId}`.slice(0, 100))
+        .setLabel(`${row.displayName || row.executorName} → #${name}`.slice(0, 100))
         .setValue(`${row.channelId}|${row.executorName}`),
     );
   }
@@ -162,21 +209,16 @@ export async function handleExecutorButton(
     return true;
   }
   if (interaction.customId === "panel:executor:add") {
-    const modal = new ModalBuilder()
-      .setCustomId("panel:executor:add:modal")
-      .setTitle("Add Executor Alert");
-    modal.addComponents(
-      textInputRow({ customId: "executorName", label: "Executor name", required: true, maxLength: 100 }),
-      textInputRow({
-        customId: "channelId",
-        label: "Discord channel ID",
-        required: true,
-        maxLength: 30,
-        value: ctx.channelId ?? "",
-      }),
-      textInputRow({ customId: "customContent", label: "ข้อความกำหนดเอง (optional)", required: false, maxLength: 1500 }),
-    );
-    await interaction.showModal(modal);
+    await updatePanel(interaction, buildExecutorAddPicker());
+    return true;
+  }
+  if (interaction.customId.startsWith("panel:executor:add:modal:")) {
+    const channelId = interaction.customId.slice("panel:executor:add:modal:".length);
+    if (!/^\d{15,20}$/.test(channelId)) {
+      await interaction.reply({ content: "❌ Channel ไม่ถูกต้อง", flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    await interaction.showModal(buildExecutorAddModal(channelId));
     return true;
   }
   if (interaction.customId === "panel:executor:remove") {
@@ -189,7 +231,7 @@ export async function handleExecutorButton(
       await interaction.reply({ content: "ℹ️ ไม่มี executor alert ที่จะลบ", flags: MessageFlags.Ephemeral });
       return true;
     }
-    await updatePanel(interaction, buildRemoveSelect(ctx.guildId));
+    await updatePanel(interaction, await buildRemoveSelect(ctx.guildId));
     return true;
   }
   return false;
@@ -227,19 +269,28 @@ export async function handleExecutorModal(
   interaction: ModalSubmitInteraction,
   ctx: PanelContext,
 ): Promise<boolean> {
-  if (interaction.customId !== "panel:executor:add:modal") return false;
+  if (!interaction.customId.startsWith("panel:executor:add:modal:")) return false;
 
+  const channelId = interaction.customId.slice("panel:executor:add:modal:".length);
   const executorName = interaction.fields.getTextInputValue("executorName").trim();
-  const channelId = interaction.fields.getTextInputValue("channelId").trim();
   if (!executorName) {
     await interaction.reply({ content: "❌ Executor name ห้ามว่าง", flags: MessageFlags.Ephemeral });
     return true;
   }
   if (!/^\d{15,20}$/.test(channelId)) {
-    await interaction.reply({ content: "❌ Channel ID ต้องเป็นตัวเลข", flags: MessageFlags.Ephemeral });
+    await interaction.reply({ content: "❌ Channel ไม่ถูกต้อง", flags: MessageFlags.Ephemeral });
     return true;
   }
   const customContent = interaction.fields.getTextInputValue("customContent").trim();
+
+  const channel = await fetchPanelChannel(interaction.client, channelId);
+  if (!canSendInChannel(channel, interaction.guild)) {
+    await interaction.reply({
+      content: "❌ บอทไม่มีสิทธิ์ **View Channel** และ **Send Messages** ใน channel นั้น กรุณาให้สิทธิ์ก่อนเพิ่ม alert",
+      flags: MessageFlags.Ephemeral,
+    });
+    return true;
+  }
 
   db.prepare(
     `INSERT INTO executorAlerts (guildId, channelId, executorName, displayName, customContent, enabled)

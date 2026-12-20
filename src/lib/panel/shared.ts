@@ -11,6 +11,7 @@ import {
   TextInputStyle,
   type Channel,
   type Client,
+  type Guild,
   type InteractionReplyOptions,
   type InteractionUpdateOptions,
   type ModalSubmitInteraction,
@@ -29,6 +30,20 @@ export function deny(interaction: {
   reply: (opts: InteractionReplyOptions) => Promise<unknown>;
 }): Promise<unknown> {
   return interaction.reply({ content: "❌ ต้องเป็น Administrator ถึงใช้ได้", flags: MessageFlags.Ephemeral });
+}
+
+/** True when the bot can view and post in a channel of this guild. */
+export function canSendInChannel(
+  channel: Channel | null | undefined,
+  guild: Guild | null | undefined,
+): boolean {
+  const botMember = guild?.members.me;
+  if (!channel || !botMember || !("permissionsFor" in channel)) return false;
+  const permissions = channel.permissionsFor(botMember);
+  return (
+    !!permissions?.has(PermissionFlagsBits.ViewChannel) &&
+    !!permissions?.has(PermissionFlagsBits.SendMessages)
+  );
 }
 
 /**

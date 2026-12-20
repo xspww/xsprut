@@ -20,6 +20,7 @@ import { getVerificationConfig, type VerificationMode } from "../verifyManager";
 import { panelImageDisplayUrl } from "../panelImage";
 import { PROTECT_ACTION_META, type ProtectAction } from "../protectRoom";
 import { textInputRow, type ProtectedRoomRow } from "./shared";
+import type { VerifyDraft } from "./draft";
 
 /** The containers and modals the panel renders. */
 
@@ -255,7 +256,7 @@ export async function buildProtectPanel(guildId: string, channelId?: string | nu
 }
 
 /** The channel names of a guild, for nicer select-menu labels. */
-async function fetchChannelNames(guildId: string): Promise<Map<string, string>> {
+export async function fetchChannelNames(guildId: string): Promise<Map<string, string>> {
   const nameMap = new Map<string, string>();
   try {
     const { client } = await import("../client.js");
@@ -456,39 +457,80 @@ export function buildVerifyEditModal(cfg: ReturnType<typeof getVerificationConfi
   return modal;
 }
 
-// ─── Setup modal: Verification (not configured yet) ─────────────────────────
-export function buildVerifySetupModal(currentChannelId?: string | null) {
+// ─── Setup picker + modal: Verification (not configured yet) ─────────────────
+
+/** Role, channel and mode are picked before the modal — modals cannot hold selects. */
+export function buildVerifySetupPicker(
+  currentChannelId?: string | null,
+  draft: VerifyDraft = {},
+): ContainerBuilder {
+  const container = new ContainerBuilder().setAccentColor(0x22c55e);
+  const channelId = draft.channelId ?? currentChannelId;
+  const mode = draft.mode ?? "captcha";
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(
+      `# ⚙️ Set up Verification\nเลือก Verified role, Panel channel และ Mode ด้านล่าง แล้วกด **Continue**${
+        channelId ? `\nChannel ปัจจุบัน: <#${channelId}>` : ""
+      }`,
+    ),
+  );
+  container.addSeparatorComponents(new SeparatorBuilder());
+  container.addActionRowComponents(
+    new ActionRowBuilder<RoleSelectMenuBuilder>().addComponents(
+      new RoleSelectMenuBuilder()
+        .setCustomId("panel:verify:setup:role")
+        .setPlaceholder("Verified role")
+        .setMinValues(1)
+        .setMaxValues(1),
+    ),
+  );
+  container.addActionRowComponents(
+    new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(
+      new ChannelSelectMenuBuilder()
+        .setCustomId("panel:verify:setup:channel")
+        .setPlaceholder("Panel channel")
+        .setMinValues(1)
+        .setMaxValues(1)
+        .setChannelTypes([0]),
+    ),
+  );
+  const modeSelect = new StringSelectMenuBuilder()
+    .setCustomId("panel:verify:setup:mode")
+    .setPlaceholder("Verification mode");
+  modeSelect.addOptions(
+    new StringSelectMenuOptionBuilder()
+      .setLabel("🔐 Captcha (image code)")
+      .setValue("captcha")
+      .setDefault(mode === "captcha"),
+    new StringSelectMenuOptionBuilder()
+      .setLabel("🔑 Code (invite + code)")
+      .setValue("code")
+      .setDefault(mode === "code"),
+  );
+  container.addActionRowComponents(
+    new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(modeSelect),
+  );
+  container.addActionRowComponents(
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId("panel:verify:setup:continue")
+        .setLabel("✅ Continue")
+        .setStyle(ButtonStyle.Success)
+        .setDisabled(!draft.roleId),
+    ),
+  );
+  addBackButtonRow(container);
+  addPanelFooter(container);
+  return container;
+}
+
+export function buildVerifySetupModal() {
   const modal = new ModalBuilder()
     .setCustomId("panel:verify:setup:modal")
     .setTitle("Set up Verification");
 
   modal.addComponents(
-    textInputRow({
-      customId: "verifiedRole",
-      label: "Verified role ID (ตัวเลข)",
-      required: true,
-      maxLength: 30,
-    }),
-    textInputRow({
-      customId: "mode",
-      label: "Mode — captcha หรือ code",
-      required: true,
-      maxLength: 10,
-      value: "captcha",
-    }),
-    textInputRow({
-      customId: "channelId",
-      label: "Panel channel ID (ว่าง = channel นี้)",
-      required: false,
-      maxLength: 30,
-      value: currentChannelId ?? "",
-    }),
-    textInputRow({
-      customId: "title",
-      label: "Panel title",
-      required: false,
-      maxLength: 100,
-    }),
+    textInputRow({ customId: "title", label: "Panel title", required: false, maxLength: 100 }),
     textInputRow({
       customId: "description",
       label: "Panel description",

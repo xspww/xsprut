@@ -15,7 +15,14 @@ export {
   buildVerifyPanel,
   buildVerifyPublicContainer,
   buildVerifySetupModal,
+  buildVerifySetupPicker,
 } from "./panel/builders";
+export {
+  clearVerifyDraft,
+  getVerifyDraft,
+  setVerifyDraft,
+  type VerifyDraft,
+} from "./panel/draft";
 export {
   PANEL_SECTIONS,
   findPanelSection,
@@ -25,17 +32,24 @@ export {
 } from "./panel/sections";
 export {
   buildAlertsPanel,
+  buildAlertsAddPicker,
   handleAlertsButton,
   handleAlertsModal,
   handleAlertsSelect,
 } from "./panel/sections/alerts";
 export {
   buildExecutorPanel,
+  buildExecutorAddPicker,
   handleExecutorButton,
   handleExecutorModal,
   handleExecutorSelect,
 } from "./panel/sections/executor";
-export { buildJoinPanel, handleJoinButton, handleJoinModal } from "./panel/sections/join";
+export {
+  buildJoinPanel,
+  buildJoinSetupPicker,
+  handleJoinButton,
+  handleJoinModal,
+} from "./panel/sections/join";
 export { buildConfigPanel } from "./panel/sections/config";
 export { buildCleanupPanel, handleCleanupButton } from "./panel/sections/cleanup";
 export { handlePanelButton, protectButtonAction } from "./panel/button";
