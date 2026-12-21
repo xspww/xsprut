@@ -18,27 +18,75 @@ import {
   buildExecutorStatusContainer,
   filterWindowsExecutors,
 } from "../../lib/executorStatusList";
+import { buildCommandListContainer, type PrefixCommandDoc } from "./commandList";
+import { handlePokeCommand, parsePokeArgs } from "./poke";
 
-/** Handle `?ver` / `?status` / `?inv`. Returns once the command has been answered. */
-export async function handlePrefixCommand(message: Message): Promise<void> {
-  if (await handleVerCommand(message)) return;
-  if (await handleStatusCommand(message)) return;
-  await handleInviteCommand(message);
-}
+const VER_PATTERN = /^\?ver(?:\s+(.+))?$/i;
+const STATUS_PATTERN = /^\?status\s*$/i;
+const INVITE_PATTERN = /^\?inv\s*$/i;
+const POKE_PREFIX = /^\?poke\b/i;
+const COMMAND_LIST_PATTERN = /^\?command\s*$/i;
+const POKE_USAGE = "?poke @ผู้ใช้ 1-10";
+
+type PrefixCommand = {
+  usage: string;
+  description: string;
+  matches: (content: string) => boolean;
+  run: (message: Message) => Promise<void>;
+};
 
 /**
- * `?ver [channel]` — show the current Roblox version.
- *
- * Returns true when the message was a `?ver` command and has been answered.
+ * The single source of truth for `?` commands: dispatch walks it in order and
+ * `?command` renders the same list, so the two can never disagree.
  */
-async function handleVerCommand(message: Message): Promise<boolean> {
-  const verMatch = message.content.match(/^\?ver(?:\s+(.+))?$/i);
-  if (!verMatch) return false;
+const PREFIX_COMMANDS: readonly PrefixCommand[] = [
+  {
+    usage: "?ver [LIVE|ZBeta]",
+    description: "แสดงเวอร์ชัน Roblox ปัจจุบันของช่องที่ระบุ",
+    matches: (content) => VER_PATTERN.test(content),
+    run: runVerCommand,
+  },
+  {
+    usage: "?status",
+    description: "แสดงสถานะ executor ฝั่ง Windows จาก WEAO",
+    matches: (content) => STATUS_PATTERN.test(content),
+    run: runStatusCommand,
+  },
+  {
+    usage: "?inv",
+    description: "สร้างลิงก์เชิญชั่วคราว 1 ครั้ง (หมดอายุใน 30 นาที) พร้อมรหัสยืนยัน",
+    matches: (content) => INVITE_PATTERN.test(content),
+    run: runInviteCommand,
+  },
+  {
+    usage: POKE_USAGE,
+    description: "สลับช่องเสียงของผู้ใช้ที่ถูกกล่าวถึงแบบสุ่ม แล้วพากลับช่องเดิม",
+    matches: (content) => POKE_PREFIX.test(content),
+    run: runPokeCommand,
+  },
+  {
+    usage: "?command",
+    description: "แสดงรายการคำสั่งทั้งหมด",
+    matches: (content) => COMMAND_LIST_PATTERN.test(content),
+    run: runCommandListCommand,
+  },
+];
+
+/** Dispatch the first matching `?` command. */
+export async function handlePrefixCommand(message: Message): Promise<void> {
+  const command = PREFIX_COMMANDS.find((candidate) => candidate.matches(message.content));
+  await command?.run(message);
+}
+
+/** `?ver [channel]` — show the current Roblox version. */
+async function runVerCommand(message: Message): Promise<void> {
+  const verMatch = message.content.match(VER_PATTERN);
+  if (!verMatch) return;
 
   // Anti-spam: ?ver hits the Roblox API every time, so limit each user
   // to one call per cooldown window. Silently ignore repeats.
   if (checkCooldown(`ver:${message.author.id}`, config.COMMAND_COOLDOWN_MS) > 0) {
-    return true;
+    return;
   }
 
   try {
@@ -50,7 +98,7 @@ async function handleVerCommand(message: Message): Promise<boolean> {
       await message.reply(
         `❌ Unknown channel \`${wantedRaw}\`. Available: ${ROBLOX_CHANNELS.map((c) => `\`${c}\``).join(", ")}`,
       );
-      return true;
+      return;
     }
     // Cached (30s) + WEAO fallback for LIVE — ?ver previously hit the
     // Roblox API on every call with no fallback.
@@ -63,15 +111,12 @@ async function handleVerCommand(message: Message): Promise<boolean> {
   } catch (error) {
     logger.error("[VER] Failed to handle ?ver:", error);
   }
-  return true;
 }
 
 /** `?status` — list the Windows executors currently tracked by WEAO. */
-export async function handleStatusCommand(message: Message): Promise<boolean> {
-  if (!/^\?status\s*$/i.test(message.content)) return false;
-
+async function runStatusCommand(message: Message): Promise<void> {
   if (checkCooldown(`status:${message.author.id}`, config.COMMAND_COOLDOWN_MS) > 0) {
-    return true;
+    return;
   }
 
   try {
@@ -89,7 +134,29 @@ export async function handleStatusCommand(message: Message): Promise<boolean> {
     logger.error("[STATUS] Failed to handle ?status:", error);
     await message.reply("❌ Could not fetch executor statuses right now, please try again later");
   }
-  return true;
+}
+
+/** `?poke @user <n>` — validate the argument shape, then let the poke module own it. */
+async function runPokeCommand(message: Message): Promise<void> {
+  const args = parsePokeArgs(message.content);
+  if (!args) {
+    await message.reply(`❌ ใช้: \`${POKE_USAGE}\``);
+    return;
+  }
+  await handlePokeCommand(message, args);
+}
+
+/** `?command` — render the registry above as one Components v2 message. */
+async function runCommandListCommand(message: Message): Promise<void> {
+  const docs: PrefixCommandDoc[] = PREFIX_COMMANDS.map(({ usage, description }) => ({
+    usage,
+    description,
+  }));
+  await message.reply({
+    components: [buildCommandListContainer(docs)],
+    flags: MessageFlags.IsComponentsV2,
+    allowedMentions: { parse: [] },
+  });
 }
 
 /**
@@ -97,9 +164,7 @@ export async function handleStatusCommand(message: Message): Promise<boolean> {
  *
  * The link expires after 30 minutes and works for only 1 use.
  */
-async function handleInviteCommand(message: Message): Promise<void> {
-  if (!/^\?inv\s*$/i.test(message.content)) return;
-
+async function runInviteCommand(message: Message): Promise<void> {
   // Anti-spam: one invite per user per cooldown window (same as ?ver).
   if (checkCooldown(`inv:${message.author.id}`, config.COMMAND_COOLDOWN_MS) > 0) {
     return;
