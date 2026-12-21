@@ -1,6 +1,9 @@
 import {
   ChannelType,
+  ContainerBuilder,
+  MessageFlags,
   PermissionFlagsBits,
+  TextDisplayBuilder,
   type Guild,
   type GuildMember,
   type Message,
@@ -77,28 +80,51 @@ export function releasePokeLease(guildId: string, targetId: string): void {
   activePokeLeases.delete(pokeLeaseKey(guildId, targetId));
 }
 
+const ERROR_COLOR = 0xef4444;
+const SUCCESS_COLOR = 0x22c55e;
+const BUSY_COLOR = 0xf59e0b;
+
 const POKE_REPLIES = {
-  invokerNotInVoice: "❌ คุณต้องอยู่ในช่องเสียงก่อนใช้ `?poke`",
-  targetNotInVoice: "❌ ไม่พบผู้ใช้ที่กล่าวถึง หรือผู้ใช้นั้นไม่ได้อยู่ในช่องเสียง",
-  noPermission: "❌ บอทไม่มีสิทธิ์ `Move Members`",
-  noOtherChannel: "❌ ไม่มีช่องเสียงอื่นให้ย้าย",
-  busy: "⏳ กำลังป่วนผู้ใช้นี้อยู่ รอให้เสร็จก่อน",
-  failed: "❌ ย้ายช่องไม่สำเร็จ แต่พยายามพากลับช่องเดิมแล้ว",
-  restoreFailed: "❌ ป่วนครบแล้ว แต่พากลับช่องเดิมไม่สำเร็จ (ผู้ใช้อาจออกจากห้องเสียงไปแล้ว)",
+  invokerNotInVoice: "❌ Join a voice channel first.",
+  targetNotInVoice: "❌ That user is not in a voice channel.",
+  noPermission: "❌ Missing `Move Members` permission.",
+  noOtherChannel: "❌ No other voice channel to move to.",
+  busy: "⏳ This user is already being poked. Try again later.",
+  failed: "❌ Move failed. Tried to return the user to the original channel.",
+  restoreFailed: "❌ Moves finished, but the user could not be returned to the original channel.",
 } as const;
+
+/** Short Components v2 reply, in the same shape as `?inv`. */
+async function replyPoke(message: Message, text: string, color = ERROR_COLOR): Promise<void> {
+  const container = new ContainerBuilder()
+    .setAccentColor(color)
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(text));
+  await message.reply({
+    components: [container],
+    flags: MessageFlags.IsComponentsV2,
+    allowedMentions: { parse: [] },
+  });
+}
 
 /** `?poke @user <n>`: bounce a member between voice channels and put them back. */
 export async function handlePokeCommand(message: Message, args: PokeArgs): Promise<void> {
   const remaining = checkCooldown(`poke:${message.author.id}`, config.COMMAND_COOLDOWN_MS);
   if (remaining > 0) {
-    await message.reply(`⏳ รออีก ${formatCooldown(remaining)} ก่อนใช้ \`?poke\` อีกครั้ง`);
+    await replyPoke(
+      message,
+      `⏳ Wait ${formatCooldown(remaining)} before using \`?poke\` again.`,
+      BUSY_COLOR,
+    );
     return;
   }
 
   const guild = message.guild;
   if (!guild) return;
-  if (!message.member?.voice.channelId) {
-    await message.reply(POKE_REPLIES.invokerNotInVoice);
+  // Fetch when the member is not cached: the invoker must really be in voice.
+  const invoker =
+    message.member ?? (await guild.members.fetch(message.author.id).catch(() => null));
+  if (!invoker?.voice.channelId) {
+    await replyPoke(message, POKE_REPLIES.invokerNotInVoice);
     return;
   }
 
@@ -106,24 +132,25 @@ export async function handlePokeCommand(message: Message, args: PokeArgs): Promi
   // Captured before any further await: the target's voice state can change meanwhile.
   const originChannelId = target?.voice.channelId;
   if (!target || !originChannelId) {
-    await message.reply(POKE_REPLIES.targetNotInVoice);
+    await replyPoke(message, POKE_REPLIES.targetNotInVoice);
     return;
   }
 
-  if (!guild.members.me?.permissions.has(PermissionFlagsBits.MoveMembers)) {
-    await message.reply(POKE_REPLIES.noPermission);
+  const me = guild.members.me ?? (await guild.members.fetchMe().catch(() => null));
+  if (!me?.permissions.has(PermissionFlagsBits.MoveMembers)) {
+    await replyPoke(message, POKE_REPLIES.noPermission);
     return;
   }
 
   const plan = planPokeSequence(originChannelId, pokeChannelIds(guild), args.times);
   if (!plan) {
-    await message.reply(POKE_REPLIES.noOtherChannel);
+    await replyPoke(message, POKE_REPLIES.noOtherChannel);
     return;
   }
 
   // Check-and-add after every await above: only one invoker wins the target.
   if (!acquirePokeLease(guild.id, target.id)) {
-    await message.reply(POKE_REPLIES.busy);
+    await replyPoke(message, POKE_REPLIES.busy, BUSY_COLOR);
     return;
   }
 
@@ -166,13 +193,12 @@ async function executePokeMoves(
     releasePokeLease(guildId, target.id);
   }
 
-  await message.reply(
-    moveFailed
-      ? POKE_REPLIES.failed
-      : restored
-        ? `✅ ป่วน ${target.displayName} ครบ ${plan.length} ครั้ง แล้วกลับช่องเดิม`
-        : POKE_REPLIES.restoreFailed,
-  );
+  const text = moveFailed
+    ? POKE_REPLIES.failed
+    : restored
+      ? `✅ Poked ${target.displayName} ${plan.length} times and returned.`
+      : POKE_REPLIES.restoreFailed;
+  await replyPoke(message, text, moveFailed || !restored ? ERROR_COLOR : SUCCESS_COLOR);
 }
 
 async function restoreOriginChannel(member: GuildMember, originChannelId: string): Promise<boolean> {

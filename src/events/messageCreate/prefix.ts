@@ -26,7 +26,7 @@ const STATUS_PATTERN = /^\?status\s*$/i;
 const INVITE_PATTERN = /^\?inv\s*$/i;
 const POKE_PREFIX = /^\?poke\b/i;
 const COMMAND_LIST_PATTERN = /^\?command\s*$/i;
-const POKE_USAGE = "?poke @ผู้ใช้ 1-10";
+const POKE_USAGE = "?poke @user 1-10";
 
 type PrefixCommand = {
   usage: string;
@@ -42,31 +42,31 @@ type PrefixCommand = {
 const PREFIX_COMMANDS: readonly PrefixCommand[] = [
   {
     usage: "?ver [LIVE|ZBeta]",
-    description: "แสดงเวอร์ชัน Roblox ปัจจุบันของช่องที่ระบุ",
+    description: "Show the current Roblox version of a channel.",
     matches: (content) => VER_PATTERN.test(content),
     run: runVerCommand,
   },
   {
     usage: "?status",
-    description: "แสดงสถานะ executor ฝั่ง Windows จาก WEAO",
+    description: "Show Windows executor status from WEAO.",
     matches: (content) => STATUS_PATTERN.test(content),
     run: runStatusCommand,
   },
   {
     usage: "?inv",
-    description: "สร้างลิงก์เชิญชั่วคราว 1 ครั้ง (หมดอายุใน 30 นาที) พร้อมรหัสยืนยัน",
+    description: "Create a one-use invite (30 min) with a verification code.",
     matches: (content) => INVITE_PATTERN.test(content),
     run: runInviteCommand,
   },
   {
     usage: POKE_USAGE,
-    description: "สลับช่องเสียงของผู้ใช้ที่ถูกกล่าวถึงแบบสุ่ม แล้วพากลับช่องเดิม",
+    description: "Move a user between voice channels and return them.",
     matches: (content) => POKE_PREFIX.test(content),
     run: runPokeCommand,
   },
   {
     usage: "?command",
-    description: "แสดงรายการคำสั่งทั้งหมด",
+    description: "List all prefix commands.",
     matches: (content) => COMMAND_LIST_PATTERN.test(content),
     run: runCommandListCommand,
   },
@@ -146,11 +146,11 @@ async function runPokeCommand(message: Message): Promise<void> {
   }
 
   if (!mentioned) {
-    const hint = message.mentions.roles.size > 0 ? "ต้อง mention ผู้ใช้ ไม่ใช่ role" : "ต้อง mention ผู้ใช้";
-    await message.reply(`❌ ${hint}. ใช้: \`${POKE_USAGE}\``);
+    const hint = message.mentions.roles.size > 0 ? "Mention a user, not a role" : "Mention a user";
+    await message.reply(`❌ ${hint}. Usage: \`${POKE_USAGE}\``);
     return;
   }
-  await message.reply(`❌ จำนวนครั้งต้องเป็น 1-10. ใช้: \`${POKE_USAGE}\``);
+  await message.reply(`❌ The count must be 1-10. Usage: \`${POKE_USAGE}\``);
 }
 
 /** `?command` — render the registry above as one Components v2 message. */
