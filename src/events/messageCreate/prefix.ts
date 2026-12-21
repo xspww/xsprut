@@ -19,7 +19,7 @@ import {
   filterWindowsExecutors,
 } from "../../lib/executorStatusList";
 import { buildCommandListContainer, type PrefixCommandDoc } from "./commandList";
-import { handlePokeCommand, parsePokeArgs } from "./poke";
+import { handlePokeCommand, parsePokeArgs, sendPokeReply } from "./poke";
 
 const VER_PATTERN = /^\?ver(?:\s+(.+))?$/i;
 const STATUS_PATTERN = /^\?status\s*$/i;
@@ -147,10 +147,10 @@ async function runPokeCommand(message: Message): Promise<void> {
 
   if (!mentioned) {
     const hint = message.mentions.roles.size > 0 ? "Mention a user, not a role" : "Mention a user";
-    await message.reply(`❌ ${hint}. Usage: \`${POKE_USAGE}\``);
+    await sendPokeReply(message, `❌ ${hint}. Usage: \`${POKE_USAGE}\``);
     return;
   }
-  await message.reply(`❌ The count must be 1-10. Usage: \`${POKE_USAGE}\``);
+  await sendPokeReply(message, `❌ The count must be 1-10. Usage: \`${POKE_USAGE}\``);
 }
 
 /** `?command` — render the registry above as one Components v2 message. */

@@ -95,7 +95,11 @@ const POKE_REPLIES = {
 } as const;
 
 /** Short Components v2 reply, in the same shape as `?inv`. */
-async function replyPoke(message: Message, text: string, color = ERROR_COLOR): Promise<void> {
+export async function sendPokeReply(
+  message: Message,
+  text: string,
+  color = ERROR_COLOR,
+): Promise<void> {
   const container = new ContainerBuilder()
     .setAccentColor(color)
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(text));
@@ -110,11 +114,11 @@ async function replyPoke(message: Message, text: string, color = ERROR_COLOR): P
 export async function handlePokeCommand(message: Message, args: PokeArgs): Promise<void> {
   const remaining = checkCooldown(`poke:${message.author.id}`, config.COMMAND_COOLDOWN_MS);
   if (remaining > 0) {
-    await replyPoke(
-      message,
-      `⏳ Wait ${formatCooldown(remaining)} before using \`?poke\` again.`,
-      BUSY_COLOR,
-    );
+      await sendPokeReply(
+        message,
+        `⏳ Wait ${formatCooldown(remaining)} before using \`?poke\` again.`,
+        BUSY_COLOR,
+      );
     return;
   }
 
@@ -124,7 +128,7 @@ export async function handlePokeCommand(message: Message, args: PokeArgs): Promi
   const invoker =
     message.member ?? (await guild.members.fetch(message.author.id).catch(() => null));
   if (!invoker?.voice.channelId) {
-    await replyPoke(message, POKE_REPLIES.invokerNotInVoice);
+    await sendPokeReply(message, POKE_REPLIES.invokerNotInVoice);
     return;
   }
 
@@ -132,25 +136,25 @@ export async function handlePokeCommand(message: Message, args: PokeArgs): Promi
   // Captured before any further await: the target's voice state can change meanwhile.
   const originChannelId = target?.voice.channelId;
   if (!target || !originChannelId) {
-    await replyPoke(message, POKE_REPLIES.targetNotInVoice);
+    await sendPokeReply(message, POKE_REPLIES.targetNotInVoice);
     return;
   }
 
   const me = guild.members.me ?? (await guild.members.fetchMe().catch(() => null));
   if (!me?.permissions.has(PermissionFlagsBits.MoveMembers)) {
-    await replyPoke(message, POKE_REPLIES.noPermission);
+    await sendPokeReply(message, POKE_REPLIES.noPermission);
     return;
   }
 
   const plan = planPokeSequence(originChannelId, pokeChannelIds(guild), args.times);
   if (!plan) {
-    await replyPoke(message, POKE_REPLIES.noOtherChannel);
+    await sendPokeReply(message, POKE_REPLIES.noOtherChannel);
     return;
   }
 
   // Check-and-add after every await above: only one invoker wins the target.
   if (!acquirePokeLease(guild.id, target.id)) {
-    await replyPoke(message, POKE_REPLIES.busy, BUSY_COLOR);
+    await sendPokeReply(message, POKE_REPLIES.busy, BUSY_COLOR);
     return;
   }
 
@@ -198,7 +202,7 @@ async function executePokeMoves(
     : restored
       ? `✅ Poked ${target.displayName} ${plan.length} times and returned.`
       : POKE_REPLIES.restoreFailed;
-  await replyPoke(message, text, moveFailed || !restored ? ERROR_COLOR : SUCCESS_COLOR);
+  await sendPokeReply(message, text, moveFailed || !restored ? ERROR_COLOR : SUCCESS_COLOR);
 }
 
 async function restoreOriginChannel(member: GuildMember, originChannelId: string): Promise<boolean> {
