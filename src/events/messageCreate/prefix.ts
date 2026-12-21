@@ -136,14 +136,21 @@ async function runStatusCommand(message: Message): Promise<void> {
   }
 }
 
-/** `?poke @user <n>` — validate the argument shape, then let the poke module own it. */
+/** `?poke @user <n>` - validate the argument shape, then let the poke module own it. */
 async function runPokeCommand(message: Message): Promise<void> {
-  const args = parsePokeArgs(message.content);
-  if (!args) {
-    await message.reply(`❌ ใช้: \`${POKE_USAGE}\``);
+  const mentioned = message.mentions.users.first();
+  const args = parsePokeArgs(message.content, mentioned?.id ?? null);
+  if (args) {
+    await handlePokeCommand(message, args);
     return;
   }
-  await handlePokeCommand(message, args);
+
+  if (!mentioned) {
+    const hint = message.mentions.roles.size > 0 ? "ต้อง mention ผู้ใช้ ไม่ใช่ role" : "ต้อง mention ผู้ใช้";
+    await message.reply(`❌ ${hint}. ใช้: \`${POKE_USAGE}\``);
+    return;
+  }
+  await message.reply(`❌ จำนวนครั้งต้องเป็น 1-10. ใช้: \`${POKE_USAGE}\``);
 }
 
 /** `?command` — render the registry above as one Components v2 message. */

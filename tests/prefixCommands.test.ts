@@ -20,14 +20,28 @@ function fixedRandom(...values: number[]): () => number {
 
 describe("parsePokeArgs", () => {
   it("accepts both mention forms with 1-10 moves", () => {
-    assert.deepEqual(parsePokeArgs("?poke <@123> 1"), { targetId: "123", times: 1 });
-    assert.deepEqual(parsePokeArgs("?poke <@123> 3"), { targetId: "123", times: 3 });
-    assert.deepEqual(parsePokeArgs("?poke <@!123> 10"), { targetId: "123", times: 10 });
+    assert.deepEqual(parsePokeArgs("?poke <@123> 1", "123"), { targetId: "123", times: 1 });
+    assert.deepEqual(parsePokeArgs("?poke <@123> 3", "123"), { targetId: "123", times: 3 });
+    assert.deepEqual(parsePokeArgs("?poke <@!123> 10", "123"), { targetId: "123", times: 10 });
+  });
+
+  it("ignores invisible format characters around a pasted mention", () => {
+    assert.deepEqual(parsePokeArgs("?poke <@123> 5\u200b", "123"), { targetId: "123", times: 5 });
+    assert.deepEqual(parsePokeArgs("\ufeff?poke <@123> 5", "123"), { targetId: "123", times: 5 });
+  });
+
+  it("requires Discord to have resolved a user mention", () => {
+    assert.equal(parsePokeArgs("?poke <@123> 5", null), null);
+    assert.equal(parsePokeArgs("?poke <@&123> 5", null), null);
+  });
+
+  it("rejects a raw mention that does not match the resolved user", () => {
+    assert.equal(parsePokeArgs("?poke <@123> 5", "456"), null);
   });
 
   it("rejects out-of-range counts", () => {
-    assert.equal(parsePokeArgs("?poke <@123> 0"), null);
-    assert.equal(parsePokeArgs("?poke <@123> 11"), null);
+    assert.equal(parsePokeArgs("?poke <@123> 0", "123"), null);
+    assert.equal(parsePokeArgs("?poke <@123> 11", "123"), null);
   });
 
   it("rejects malformed input", () => {
@@ -40,7 +54,7 @@ describe("parsePokeArgs", () => {
       "?poke",
       "?ver",
     ]) {
-      assert.equal(parsePokeArgs(content), null, content);
+      assert.equal(parsePokeArgs(content, "123"), null, content);
     }
   });
 });

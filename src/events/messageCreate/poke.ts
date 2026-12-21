@@ -15,16 +15,23 @@ const POKE_MAX_TIMES = 10;
 
 export type PokeArgs = { targetId: string; times: number };
 
-const POKE_PATTERN = /^\?poke\s+<@!?(\d+)>\s+(\d+)\s*$/i;
+const POKE_PATTERN = /^\?poke\s+<@!?(\d+)>\s+(\d+)$/i;
 const POKE_REASON = "?poke command";
 
-/** Parse `?poke <@id> <n>`. Returns null for any other shape or n outside 1-10. */
-export function parsePokeArgs(content: string): PokeArgs | null {
-  const match = content.match(POKE_PATTERN);
-  if (!match) return null;
+/**
+ * Parse `?poke <@id> <n>`. `mentionedUserId` is Discord's own resolution of the
+ * mention, so the target survives any formatting quirk of the raw content.
+ * Returns null for any other shape or n outside 1-10.
+ */
+export function parsePokeArgs(content: string, mentionedUserId: string | null): PokeArgs | null {
+  if (!mentionedUserId) return null;
+  // Invisible format characters (zero-width space, word joiner, ...) can ride
+  // along with a pasted mention and break an otherwise exact match.
+  const match = content.replace(/\p{Cf}/gu, "").trim().match(POKE_PATTERN);
+  if (!match || match[1] !== mentionedUserId) return null;
   const times = Number.parseInt(match[2], 10);
   if (times < 1 || times > POKE_MAX_TIMES) return null;
-  return { targetId: match[1], times };
+  return { targetId: mentionedUserId, times };
 }
 
 /**
