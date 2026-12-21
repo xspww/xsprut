@@ -8,6 +8,9 @@ const intents = [
   // privileged intent — it must also be enabled in the Discord Developer
   // Portal (Bot > Privileged Gateway Intents > Message Content).
   GatewayIntentBits.MessageContent,
+  // Required for `?poke`: without voice states, member.voice.channelId is
+  // empty even when the user is connected.
+  GatewayIntentBits.GuildVoiceStates,
 ];
 
 if (config.ENABLE_GUILD_MEMBERS_INTENT) {
