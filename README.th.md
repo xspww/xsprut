@@ -158,9 +158,6 @@ npm run pm2:start
   จึงไม่แตะต้อง `data.db` จริงของคุณ
 - CI (`.github/workflows/build.yml`) รัน `npm run build`, `npm run typecheck`
   และ `npm test` บน Node 20 และ 22 สำหรับทุก push และ pull request
-- พฤติกรรมฝั่ง Discord (gateway events, permissions, embeds, ขั้นตอน captcha)
-  ไม่ครอบคลุมโดย unit tests ให้ใช้
-  [`docs/test-guild-checklist.md`](docs/test-guild-checklist.md) ก่อน release
 
 ## License
 
