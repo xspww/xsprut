@@ -11,7 +11,7 @@ export function buildCommandListContainer(docs: readonly PrefixCommandDoc[]): Co
   return new ContainerBuilder()
     .setAccentColor(0x5865f2)
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent("## 📜 คำสั่ง"),
+      new TextDisplayBuilder().setContent("## คำสั่ง"),
       new TextDisplayBuilder().setContent(lines.join("\n")),
     );
 }

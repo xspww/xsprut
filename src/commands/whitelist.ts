@@ -13,33 +13,33 @@ const SNOWFLAKE_REGEX = /^\d{17,19}$/;
 
 export const data = new SlashCommandBuilder()
   .setName("whitelist")
-  .setDescription("🤖 จัดการรายชื่อบอทที่อนุญาตให้เข้าร่วมเซิร์ฟเวอร์ (บอทนอกนั้นจะถูกเตะ)")
+  .setDescription("จัดการรายชื่อบอทที่อนุญาตให้เข้าร่วมเซิร์ฟเวอร์ (บอทนอกนั้นจะถูกเตะ)")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .setDMPermission(false)
   .addSubcommand((subcommand) =>
     subcommand
       .setName("add")
-      .setDescription("➕ อนุญาตให้บอทเข้าร่วมเซิร์ฟเวอร์")
+      .setDescription("อนุญาตให้บอทเข้าร่วมเซิร์ฟเวอร์")
       .addStringOption((option) =>
         option
           .setName("bot_id")
-          .setDescription("🤖 Discord ID ของบอทที่ต้องการอนุญาต")
+          .setDescription("Discord ID ของบอทที่ต้องการอนุญาต")
           .setRequired(true),
       ),
   )
   .addSubcommand((subcommand) =>
     subcommand
       .setName("remove")
-      .setDescription("➖ ลบบอทออกจากรายการที่อนุญาต (ครั้งหน้าจะถูกเตะ)")
+      .setDescription("ลบบอทออกจากรายการที่อนุญาต (ครั้งหน้าจะถูกเตะ)")
       .addStringOption((option) =>
         option
           .setName("bot_id")
-          .setDescription("🤖 Discord ID ของบอทที่ต้องการลบ")
+          .setDescription("Discord ID ของบอทที่ต้องการลบ")
           .setRequired(true),
       ),
   )
   .addSubcommand((subcommand) =>
-    subcommand.setName("list").setDescription("📋 ดูรายชื่อบอทที่อนุญาต"),
+    subcommand.setName("list").setDescription("ดูรายชื่อบอทที่อนุญาต"),
   );
 
 export async function execute(interaction: ChatInputCommandInteraction) {

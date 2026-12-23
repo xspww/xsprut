@@ -26,45 +26,45 @@ const ACTIVITY_TYPE_LABELS: Record<string, string> = {
 
 export const data = new SlashCommandBuilder()
   .setName("status")
-  .setDescription("🤖 จัดการสถานะของบอท")
+  .setDescription("จัดการสถานะของบอท")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .addSubcommand((subcommand) =>
     subcommand
       .setName("add")
-      .setDescription("➕ เพิ่มข้อความสถานะ (เพิ่มหลายข้อความเพื่อสลับอัตโนมัติ)")
+      .setDescription("เพิ่มข้อความสถานะ (เพิ่มหลายข้อความเพื่อสลับอัตโนมัติ)")
       .addStringOption((option) =>
         option
           .setName("presence")
-          .setDescription("📡 โหมดแสดงสถานะ: Streaming (มีลิงก์) หรือ Online (ข้อความ)")
+          .setDescription("โหมดแสดงสถานะ: Streaming (มีลิงก์) หรือ Online (ข้อความ)")
           .setRequired(true)
           .addChoices(
-            { name: "📺 Streaming", value: "streaming" },
-            { name: "🟢 Online", value: "online" },
+            { name: "Streaming", value: "streaming" },
+            { name: "Online", value: "online" },
           ),
       )
       .addStringOption((option) =>
         option
           .setName("text")
-          .setDescription("📝 ข้อความสถานะที่จะแสดง")
+          .setDescription("ข้อความสถานะที่จะแสดง")
           .setRequired(true),
       )
       .addStringOption((option) =>
         option
           .setName("stream_url")
-          .setDescription("🔗 ลิงก์สตรีม (ใช้เฉพาะโหมด Streaming)")
+          .setDescription("ลิงก์สตรีม (ใช้เฉพาะโหมด Streaming)")
           .setRequired(false),
       )
       .addStringOption((option) =>
         option
           .setName("custom_status")
-          .setDescription("✨ สถานะกำหนดเองบนโปรไฟล์ (ไม่บังคับ, ใส่ emoji ได้)")
+          .setDescription("สถานะกำหนดเองบนโปรไฟล์ (ไม่บังคับ, ใส่ emoji ได้)")
           .setRequired(false),
       )
       .addStringOption((option) =>
         option
           .setName("interval")
           .setDescription(
-            `⏱️ แสดงนานเท่าไรก่อนสลับ (เช่น 30s, 1m, 5m; ค่าเริ่มต้น ${formatIntervalMs(STATUS_ROTATION_DEFAULT_INTERVAL_MS)})`,
+            `แสดงนานเท่าไรก่อนสลับ (เช่น 30s, 1m, 5m; ค่าเริ่มต้น ${formatIntervalMs(STATUS_ROTATION_DEFAULT_INTERVAL_MS)})`,
           )
           .setRequired(false),
       ),
@@ -72,15 +72,15 @@ export const data = new SlashCommandBuilder()
   .addSubcommand((subcommand) =>
     subcommand
       .setName("remove")
-      .setDescription("🗑️ ลบข้อความสถานะทั้งหมด"),
+      .setDescription("ลบข้อความสถานะทั้งหมด"),
   )
   .addSubcommand((subcommand) =>
-    subcommand.setName("list").setDescription("📋 ดูข้อความสถานะที่ตั้งไว้ทั้งหมด"),
+    subcommand.setName("list").setDescription("ดูข้อความสถานะที่ตั้งไว้ทั้งหมด"),
   )
   .addSubcommand((subcommand) =>
     subcommand
       .setName("refresh")
-      .setDescription("🔄 บังคับรีเฟรชสถานะบอททันที"),
+      .setDescription("บังคับรีเฟรชสถานะบอททันที"),
   );
 
 export async function execute(interaction: ChatInputCommandInteraction) {

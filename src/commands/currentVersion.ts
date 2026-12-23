@@ -10,12 +10,12 @@ import { requireAdmin } from "../lib/guards";
 
 export const data = new SlashCommandBuilder()
   .setName("ver")
-  .setDescription("🔍 ตรวจสอบเวอร์ชัน Roblox ปัจจุบัน")
+  .setDescription("ตรวจสอบเวอร์ชัน Roblox ปัจจุบัน")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .addStringOption((option) =>
     option
       .setName("roblox_channel")
-      .setDescription("🎮 ช่อง Roblox ที่ต้องการตรวจสอบ (ค่าเริ่มต้น: LIVE)")
+      .setDescription("ช่อง Roblox ที่ต้องการตรวจสอบ (ค่าเริ่มต้น: LIVE)")
       .setRequired(false)
       .addChoices(
         ...ROBLOX_CHANNELS.map((channel) => ({

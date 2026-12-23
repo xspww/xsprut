@@ -25,27 +25,27 @@ import { editProtectRoom } from "./protectroomEdit";
 
 export const data = new SlashCommandBuilder()
   .setName("protectroom")
-  .setDescription("🛡️ ตั้งห้องล่อเป้า - แบน/ไทม์เอาต์อัตโนมัติเมื่อมีคนพิมพ์")
+  .setDescription("ตั้งห้องล่อเป้า - แบน/ไทม์เอาต์อัตโนมัติเมื่อมีคนพิมพ์")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .setDMPermission(false)
   .addSubcommand((sub) =>
     sub
       .setName("setup")
-      .setDescription("🔧 ตั้งช่องนี้เป็นห้องป้องกัน")
+      .setDescription("ตั้งช่องนี้เป็นห้องป้องกัน")
       .addStringOption((option) =>
         option
           .setName("action")
           .setDescription("การจัดการเมื่อมีคนส่งข้อความในช่องนี้")
           .setRequired(true)
           .addChoices(
-            { name: "🔒 แบน (ถาวร)", value: "ban" },
-            { name: "⏱️ ไทม์เอาต์ (กำหนดระยะเวลาได้)", value: "timeout" }
+            { name: "แบน (ถาวร)", value: "ban" },
+            { name: "ไทม์เอาต์ (กำหนดระยะเวลาได้)", value: "timeout" }
           )
       )
       .addIntegerOption((option) =>
         option
           .setName("duration")
-          .setDescription("⏱️ ระยะเวลาไทม์เอาต์ (นาที) — ใช้เฉพาะ Timeout (1-40320, ค่าเริ่มต้น 60)")
+          .setDescription("ระยะเวลาไทม์เอาต์ (นาที) — ใช้เฉพาะ Timeout (1-40320, ค่าเริ่มต้น 60)")
           .setRequired(false)
           .setMinValue(1)
           // 40320 minutes = 28 days = Discord timeout max
@@ -54,42 +54,42 @@ export const data = new SlashCommandBuilder()
       .addAttachmentOption((option) =>
         option
           .setName("banner")
-          .setDescription("🖼️ รูปแบนเนอร์ที่อัปโหลดมากับคำสั่ง (แสดงเหนือคำเตือน)")
+          .setDescription("รูปแบนเนอร์ที่อัปโหลดมากับคำสั่ง (แสดงเหนือคำเตือน)")
           .setRequired(false)
       )
       .addStringOption((option) =>
         option
           .setName("banner_url")
-          .setDescription("🔗 ลิงก์ HTTPS ของแบนเนอร์ (ถ้าอัปโหลดรูปมาจะใช้อันนั้นแทน)")
+          .setDescription("ลิงก์ HTTPS ของแบนเนอร์ (ถ้าอัปโหลดรูปมาจะใช้อันนั้นแทน)")
           .setRequired(false)
       )
   )
   .addSubcommand((sub) =>
     sub
       .setName("edit")
-      .setDescription("✏️ เปลี่ยนรูปแบนเนอร์โดยไม่รีเซ็ตตัวนับ")
+      .setDescription("เปลี่ยนรูปแบนเนอร์โดยไม่รีเซ็ตตัวนับ")
       .addAttachmentOption((option) =>
         option
           .setName("banner")
-          .setDescription("🖼️ รูปแบนเนอร์ใหม่ (แทนรูปเดิม)")
+          .setDescription("รูปแบนเนอร์ใหม่ (แทนรูปเดิม)")
           .setRequired(false)
       )
       .addStringOption((option) =>
         option
           .setName("banner_url")
-          .setDescription("🔗 ลิงก์ HTTPS ของแบนเนอร์ หรือพิมพ์ 'clear' เพื่อลบ")
+          .setDescription("ลิงก์ HTTPS ของแบนเนอร์ หรือพิมพ์ 'clear' เพื่อลบ")
           .setRequired(false)
       )
   )
   .addSubcommand((sub) =>
     sub
       .setName("remove")
-      .setDescription("🔓 ยกเลิกการตั้งห้องป้องกันของช่องนี้")
+      .setDescription("ยกเลิกการตั้งห้องป้องกันของช่องนี้")
   )
   .addSubcommand((sub) =>
     sub
       .setName("view")
-      .setDescription("📋 ดูสถานะห้องป้องกันของช่องนี้")
+      .setDescription("ดูสถานะห้องป้องกันของช่องนี้")
   );
 
 async function setProtectRoom(

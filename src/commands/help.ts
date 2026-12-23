@@ -6,18 +6,16 @@ import type { CommandOption } from "./index";
 
 export const data = new SlashCommandBuilder()
   .setName("help")
-  .setDescription("📖 แสดงคำสั่งและวิธีใช้ของบอท (แยกตามหมวด)")
+  .setDescription("แสดงคำสั่งและวิธีใช้ของบอท (แยกตามหมวด)")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 
 interface HelpGroup {
-  emoji: string;
   name: string;
   entries: string[];
 }
 
 const HELP_GROUPS: HelpGroup[] = [
   {
-    emoji: "🎮",
     name: "อัปเดต Roblox",
     entries: [
       "/robloxalert add",
@@ -27,7 +25,6 @@ const HELP_GROUPS: HelpGroup[] = [
     ],
   },
   {
-    emoji: "🚀",
     name: "ติดตาม Executor",
     entries: [
       "/ex track add",
@@ -42,7 +39,6 @@ const HELP_GROUPS: HelpGroup[] = [
     ],
   },
   {
-    emoji: "🛡️",
     name: "ความปลอดภัย",
     entries: [
       "/protectroom setup",
@@ -57,7 +53,6 @@ const HELP_GROUPS: HelpGroup[] = [
     ],
   },
   {
-    emoji: "⚙️",
     name: "อื่น ๆ",
     entries: [
       "/panel",
@@ -182,7 +177,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
     if (uncategorized.length > 0) {
       fields.push(
         ...chunkLines(
-          `➕  เพิ่มเติม  ·  ${uncategorized.length}`,
+          `เพิ่มเติม  ·  ${uncategorized.length}`,
           uncategorized.map((path) => `\`${path}\`  ${shortDesc(descMap.get(path) ?? "—")}`),
         ),
       );
@@ -193,7 +188,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
 
     const embed = new EmbedBuilder()
       .setColor(0x5865f2)
-      .setTitle("📖  รวมคำสั่ง")
+      .setTitle("รวมคำสั่ง")
       .setDescription(
         "คำสั่งทั้งหมด แยกตามหมวดหมู่\n" +
           "• option ที่จำเป็นต้องกรอกเมื่อใช้คำสั่ง\n" +
@@ -234,7 +229,7 @@ function buildGroupFields(descMap: Map<string, string>): {
       const desc = shortDesc(descMap.get(path) ?? "—");
       lines.push(`\`${path}\`  ${desc}`);
     }
-    const groupName = `${group.emoji}  ${group.name}  ·  ${group.entries.length}`;
+    const groupName = `${group.name}  ·  ${group.entries.length}`;
     fields.push(...chunkLines(groupName, lines));
   }
 

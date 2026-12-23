@@ -10,24 +10,24 @@ import { requireAdmin, requireGuild } from "../lib/guards";
 
 export const data = new SlashCommandBuilder()
   .setName("joinalert")
-  .setDescription("👋 จัดการแจ้งเตือนสมาชิกใหม่")
+  .setDescription("จัดการแจ้งเตือนสมาชิกใหม่")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .addSubcommand((subcommand) =>
     subcommand
       .setName("add")
-      .setDescription("➕ เปิดแจ้งเตือนเมื่อมีสมาชิกใหม่ (ไม่รวมบอท)")
+      .setDescription("เปิดแจ้งเตือนเมื่อมีสมาชิกใหม่ (ไม่รวมบอท)")
       .addStringOption((option) =>
         option
           .setName("message")
-          .setDescription("💬 ข้อความต้อนรับที่แสดงหลังการ mention (ไม่บังคับ)")
+          .setDescription("ข้อความต้อนรับที่แสดงหลังการ mention (ไม่บังคับ)")
           .setRequired(false),
       ),
   )
   .addSubcommand((subcommand) =>
-    subcommand.setName("remove").setDescription("🗑️ ปิดแจ้งเตือนสมาชิกใหม่"),
+    subcommand.setName("remove").setDescription("ปิดแจ้งเตือนสมาชิกใหม่"),
   )
   .addSubcommand((subcommand) =>
-    subcommand.setName("list").setDescription("📋 ดูการตั้งค่าแจ้งเตือนสมาชิกใหม่"),
+    subcommand.setName("list").setDescription("ดูการตั้งค่าแจ้งเตือนสมาชิกใหม่"),
   );
 
 export async function execute(interaction: ChatInputCommandInteraction) {
