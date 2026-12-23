@@ -42,31 +42,31 @@ type PrefixCommand = {
 const PREFIX_COMMANDS: readonly PrefixCommand[] = [
   {
     usage: "?ver [LIVE|ZBeta]",
-    description: "Show the current Roblox version of a channel.",
+    description: "แสดงเวอร์ชัน Roblox ปัจจุบันของช่องที่เลือก",
     matches: (content) => VER_PATTERN.test(content),
     run: runVerCommand,
   },
   {
     usage: "?status",
-    description: "Show Windows executor status from WEAO.",
+    description: "แสดงสถานะ Executor Windows จาก WEAO",
     matches: (content) => STATUS_PATTERN.test(content),
     run: runStatusCommand,
   },
   {
     usage: "?inv",
-    description: "Create a one-use invite (30 min) with a verification code.",
+    description: "สร้าง invite ใช้ครั้งเดียว (30 นาที) พร้อมรหัสยืนยันตัวตน",
     matches: (content) => INVITE_PATTERN.test(content),
     run: runInviteCommand,
   },
   {
     usage: POKE_USAGE,
-    description: "Move a user between voice channels and return them.",
+    description: "ย้ายผู้ใช้ไประหว่างช่องเสียงแล้วย้ายกลับช่องเดิม",
     matches: (content) => POKE_PREFIX.test(content),
     run: runPokeCommand,
   },
   {
     usage: "?command",
-    description: "List all prefix commands.",
+    description: "แสดงคำสั่ง prefix ทั้งหมด",
     matches: (content) => COMMAND_LIST_PATTERN.test(content),
     run: runCommandListCommand,
   },

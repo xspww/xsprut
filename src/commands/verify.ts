@@ -27,18 +27,18 @@ import { buildVerifyPublicContainer } from "../lib/panel";
 
 export const data = new SlashCommandBuilder()
   .setName("verify")
-  .setDescription("✅ Manage the verification system (Captcha or invite code)")
+  .setDescription("✅ จัดการระบบยืนยันตัวตน (Captcha หรือ Code)")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
 
   // /verify setup
   .addSubcommand((sub) =>
     sub
       .setName("setup")
-      .setDescription("🔧 Set up the verification system in this server")
+      .setDescription("🔧 ตั้งค่าระบบยืนยันตัวตนในเซิร์ฟเวอร์นี้")
       .addRoleOption((o) =>
         o
           .setName("verified_role")
-          .setDescription("🎖️ Role to grant upon successful verification")
+          .setDescription("🎖️ ยศที่จะมอบเมื่อยืนยันตัวตนสำเร็จ")
           .setRequired(true),
       )
       // Discord rejects required options that come after optional ones, so
@@ -46,53 +46,53 @@ export const data = new SlashCommandBuilder()
       .addStringOption((o) =>
         o
           .setName("mode")
-          .setDescription("🔐 Verification method (Captcha or Code)")
+          .setDescription("🔐 วิธียืนยันตัวตน (Captcha หรือ Code)")
           .setRequired(true)
           .addChoices(
-            { name: "Captcha — solve an image code", value: "captcha" },
-            { name: "Code — member sends invite + code", value: "code" },
+            { name: "Captcha — แก้รหัสจากรูปภาพ", value: "captcha" },
+            { name: "Code — สมาชิกส่ง invite + รหัส", value: "code" },
           ),
       )
       .addChannelOption((o) =>
         o
           .setName("channel")
-          .setDescription("📨 Channel for the verification panel (default: current channel)")
+          .setDescription("📨 ช่องสำหรับแผงยืนยันตัวตน (ค่าเริ่มต้น: ช่องปัจจุบัน)")
           .setRequired(false),
       )
       .addRoleOption((o) =>
         o
           .setName("unverified_role")
-          .setDescription("🚫 Role to remove upon successful verification (e.g. Unverified)")
+          .setDescription("🚫 ยศที่จะถูกลบเมื่อยืนยันสำเร็จ (เช่น Unverified)")
           .setRequired(false),
       )
       .addStringOption((o) =>
         o
           .setName("title")
-          .setDescription("📋 Panel title (default: Verify yourself)")
+          .setDescription("📋 หัวข้อแผง (ค่าเริ่มต้น: Verify yourself)")
           .setRequired(false),
       )
       .addStringOption((o) =>
         o
           .setName("description")
-          .setDescription("📝 Panel description shown under the title")
+          .setDescription("📝 คำอธิบายแผงที่แสดงใต้หัวข้อ")
           .setRequired(false),
       )
       .addStringOption((o) =>
         o
           .setName("success_message")
-          .setDescription("🎉 Message after verification (use {server} for the server name)")
+          .setDescription("🎉 ข้อความหลังยืนยันสำเร็จ (ใช้ {server} แทนชื่อเซิร์ฟเวอร์)")
           .setRequired(false),
       )
       .addAttachmentOption((o) =>
         o
           .setName("banner")
-          .setDescription("🖼️ Banner image uploaded with the command (shown above the panel)")
+          .setDescription("🖼️ รูปแบนเนอร์ที่อัปโหลดมากับคำสั่ง (แสดงเหนือแผง)")
           .setRequired(false),
       )
       .addStringOption((o) =>
         o
           .setName("banner_url")
-          .setDescription("🔗 Banner image HTTPS link (ignored if a banner is uploaded)")
+          .setDescription("🔗 ลิงก์ HTTPS ของแบนเนอร์ (ถ้าอัปโหลดรูปมาจะใช้อันนั้นแทน)")
           .setRequired(false),
       ),
   )
@@ -101,7 +101,7 @@ export const data = new SlashCommandBuilder()
   .addSubcommand((sub) =>
     sub
       .setName("remove")
-      .setDescription("🗑️ Disable the verification system in this server"),
+      .setDescription("🗑️ ปิดระบบยืนยันตัวตนในเซิร์ฟเวอร์นี้"),
   );
 
 export async function execute(interaction: ChatInputCommandInteraction) {

@@ -26,16 +26,16 @@ const ACTIVITY_TYPE_LABELS: Record<string, string> = {
 
 export const data = new SlashCommandBuilder()
   .setName("status")
-  .setDescription("🤖 Manage the bot's status")
+  .setDescription("🤖 จัดการสถานะของบอท")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .addSubcommand((subcommand) =>
     subcommand
       .setName("add")
-      .setDescription("➕ Add a bot status message (add multiple messages to rotate automatically)")
+      .setDescription("➕ เพิ่มข้อความสถานะ (เพิ่มหลายข้อความเพื่อสลับอัตโนมัติ)")
       .addStringOption((option) =>
         option
           .setName("presence")
-          .setDescription("📡 Presence mode: Streaming (with link) or Online (plain text)")
+          .setDescription("📡 โหมดแสดงสถานะ: Streaming (มีลิงก์) หรือ Online (ข้อความ)")
           .setRequired(true)
           .addChoices(
             { name: "📺 Streaming", value: "streaming" },
@@ -45,26 +45,26 @@ export const data = new SlashCommandBuilder()
       .addStringOption((option) =>
         option
           .setName("text")
-          .setDescription("📝 Status text to display")
+          .setDescription("📝 ข้อความสถานะที่จะแสดง")
           .setRequired(true),
       )
       .addStringOption((option) =>
         option
           .setName("stream_url")
-          .setDescription("🔗 Stream URL (only for Streaming mode)")
+          .setDescription("🔗 ลิงก์สตรีม (ใช้เฉพาะโหมด Streaming)")
           .setRequired(false),
       )
       .addStringOption((option) =>
         option
           .setName("custom_status")
-          .setDescription("✨ Custom status on the profile card (optional, emoji allowed)")
+          .setDescription("✨ สถานะกำหนดเองบนโปรไฟล์ (ไม่บังคับ, ใส่ emoji ได้)")
           .setRequired(false),
       )
       .addStringOption((option) =>
         option
           .setName("interval")
           .setDescription(
-            `⏱️ How long to show this before rotating (e.g. 30s, 1m, 5m; default ${formatIntervalMs(STATUS_ROTATION_DEFAULT_INTERVAL_MS)})`,
+            `⏱️ แสดงนานเท่าไรก่อนสลับ (เช่น 30s, 1m, 5m; ค่าเริ่มต้น ${formatIntervalMs(STATUS_ROTATION_DEFAULT_INTERVAL_MS)})`,
           )
           .setRequired(false),
       ),
@@ -72,15 +72,15 @@ export const data = new SlashCommandBuilder()
   .addSubcommand((subcommand) =>
     subcommand
       .setName("remove")
-      .setDescription("🗑️ Clear all status messages"),
+      .setDescription("🗑️ ลบข้อความสถานะทั้งหมด"),
   )
   .addSubcommand((subcommand) =>
-    subcommand.setName("list").setDescription("📋 View all configured status messages"),
+    subcommand.setName("list").setDescription("📋 ดูข้อความสถานะที่ตั้งไว้ทั้งหมด"),
   )
   .addSubcommand((subcommand) =>
     subcommand
       .setName("refresh")
-      .setDescription("🔄 Force-refresh the bot status immediately"),
+      .setDescription("🔄 บังคับรีเฟรชสถานะบอททันที"),
   );
 
 export async function execute(interaction: ChatInputCommandInteraction) {

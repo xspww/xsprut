@@ -17,7 +17,7 @@ import {
 
 export const data = new SlashCommandBuilder()
   .setName("config")
-  .setDescription("⚙️ View an overview of all server settings")
+  .setDescription("⚙️ ดูภาพรวมการตั้งค่าทั้งหมดของเซิร์ฟเวอร์")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 
 export async function execute(interaction: ChatInputCommandInteraction) {

@@ -24,18 +24,18 @@ import { isTimeoutError } from "../lib/errorMessage";
 
 export const data = new SlashCommandBuilder()
   .setName("test")
-  .setDescription("🧪 Test the alert system")
+  .setDescription("🧪 ทดสอบระบบแจ้งเตือน")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .addStringOption((option) =>
     option
       .setName("alert_type")
-      .setDescription("Select which alert to preview")
+      .setDescription("🧪 เลือกประเภทแจ้งเตือนที่ต้องการทดสอบ")
       .setRequired(true)
       .addChoices(
-        { name: "🟥 Roblox Update — LIVE", value: "roblox-live" },
-        { name: "🟦 Roblox Update — ZBeta", value: "roblox-zbeta" },
-        { name: "🟩 Executor Update Alert", value: "executor-alert" },
-        { name: "👋 Join Alert — joinalert", value: "joinalert" },
+        { name: "🟥 อัปเดต Roblox — LIVE", value: "roblox-live" },
+        { name: "🟦 อัปเดต Roblox — ZBeta", value: "roblox-zbeta" },
+        { name: "🟩 แจ้งเตือน Executor อัปเดต", value: "executor-alert" },
+        { name: "👋 แจ้งเตือนสมาชิกใหม่ — joinalert", value: "joinalert" },
       ),
   );
 

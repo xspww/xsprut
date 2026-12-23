@@ -11,15 +11,15 @@ import { clearDbCaches } from "../lib/dbCache";
 
 export const data = new SlashCommandBuilder()
   .setName("cleanup")
-  .setDescription("🧹 Clean up data for guilds the bot is no longer in (no restart needed)")
+  .setDescription("🧹 ล้างข้อมูลของเซิร์ฟเวอร์ที่บอทไม่ได้อยู่อีกแล้ว (ไม่ต้องรีสตาร์ท)")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .addSubcommand((sub) =>
-    sub.setName("run").setDescription("🧹 Immediately clean up data for guilds the bot is no longer in"),
+    sub.setName("run").setDescription("🧹 ล้างข้อมูลของเซิร์ฟเวอร์ที่บอทไม่ได้อยู่อีกแล้วทันที"),
   )
   .addSubcommand((sub) =>
     sub
       .setName("preview")
-      .setDescription("👀 Preview guilds the bot is no longer in (without deleting)"),
+      .setDescription("👀 ดูเซิร์ฟเวอร์ที่บอทไม่ได้อยู่อีกแล้ว (ยังไม่ลบ)"),
   );
 
 export async function execute(interaction: ChatInputCommandInteraction) {

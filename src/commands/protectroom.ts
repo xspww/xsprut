@@ -25,27 +25,27 @@ import { editProtectRoom } from "./protectroomEdit";
 
 export const data = new SlashCommandBuilder()
   .setName("protectroom")
-  .setDescription("🛡️ Set up a decoy room - auto ban/timeout when someone types")
+  .setDescription("🛡️ ตั้งห้องล่อเป้า - แบน/ไทม์เอาต์อัตโนมัติเมื่อมีคนพิมพ์")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .setDMPermission(false)
   .addSubcommand((sub) =>
     sub
       .setName("setup")
-      .setDescription("🔧 Set this channel as a protected room")
+      .setDescription("🔧 ตั้งช่องนี้เป็นห้องป้องกัน")
       .addStringOption((option) =>
         option
           .setName("action")
-          .setDescription("What to do when someone sends a message in this channel")
+          .setDescription("การจัดการเมื่อมีคนส่งข้อความในช่องนี้")
           .setRequired(true)
           .addChoices(
-            { name: "🔒 Ban (permanent)", value: "ban" },
-            { name: "⏱️ Timeout (configurable duration)", value: "timeout" }
+            { name: "🔒 แบน (ถาวร)", value: "ban" },
+            { name: "⏱️ ไทม์เอาต์ (กำหนดระยะเวลาได้)", value: "timeout" }
           )
       )
       .addIntegerOption((option) =>
         option
           .setName("duration")
-          .setDescription("⏱️ Timeout length in minutes — only for Timeout (1-40320, default 60)")
+          .setDescription("⏱️ ระยะเวลาไทม์เอาต์ (นาที) — ใช้เฉพาะ Timeout (1-40320, ค่าเริ่มต้น 60)")
           .setRequired(false)
           .setMinValue(1)
           // 40320 minutes = 28 days = Discord timeout max
@@ -54,42 +54,42 @@ export const data = new SlashCommandBuilder()
       .addAttachmentOption((option) =>
         option
           .setName("banner")
-          .setDescription("🖼️ Banner image uploaded with the command (shown above the warning)")
+          .setDescription("🖼️ รูปแบนเนอร์ที่อัปโหลดมากับคำสั่ง (แสดงเหนือคำเตือน)")
           .setRequired(false)
       )
       .addStringOption((option) =>
         option
           .setName("banner_url")
-          .setDescription("🔗 Banner image HTTPS link (ignored if a banner is uploaded)")
+          .setDescription("🔗 ลิงก์ HTTPS ของแบนเนอร์ (ถ้าอัปโหลดรูปมาจะใช้อันนั้นแทน)")
           .setRequired(false)
       )
   )
   .addSubcommand((sub) =>
     sub
       .setName("edit")
-      .setDescription("✏️ Change the banner image without resetting the counter")
+      .setDescription("✏️ เปลี่ยนรูปแบนเนอร์โดยไม่รีเซ็ตตัวนับ")
       .addAttachmentOption((option) =>
         option
           .setName("banner")
-          .setDescription("🖼️ New banner image (replaces the current one)")
+          .setDescription("🖼️ รูปแบนเนอร์ใหม่ (แทนรูปเดิม)")
           .setRequired(false)
       )
       .addStringOption((option) =>
         option
           .setName("banner_url")
-          .setDescription("🔗 Banner image HTTPS link, or 'clear' to remove the banner")
+          .setDescription("🔗 ลิงก์ HTTPS ของแบนเนอร์ หรือพิมพ์ 'clear' เพื่อลบ")
           .setRequired(false)
       )
   )
   .addSubcommand((sub) =>
     sub
       .setName("remove")
-      .setDescription("🔓 Remove the protected room setting for this channel")
+      .setDescription("🔓 ยกเลิกการตั้งห้องป้องกันของช่องนี้")
   )
   .addSubcommand((sub) =>
     sub
       .setName("view")
-      .setDescription("📋 View the protected room status of this channel")
+      .setDescription("📋 ดูสถานะห้องป้องกันของช่องนี้")
   );
 
 async function setProtectRoom(

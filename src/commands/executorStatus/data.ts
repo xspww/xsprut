@@ -21,9 +21,9 @@ import {
 function displayChoices(long: boolean) {
   return long
     ? [
-        { name: "💬 Text Channel — Rename channel by status", value: "chat" },
-        { name: "📊 Embed Status — Post a status embed that auto-updates", value: "embed" },
-        { name: "📢 Alert Message — Send a message when the executor updates", value: "alert" },
+        { name: "💬 Text Channel — เปลี่ยนชื่อช่องตามสถานะ", value: "chat" },
+        { name: "📊 Embed Status — โพสต์ embed สถานะที่อัปเดตอัตโนมัติ", value: "embed" },
+        { name: "📢 Alert Message — ส่งข้อความเมื่อ Executor อัปเดต", value: "alert" },
       ]
     : [
         { name: "💬 Text Channel", value: "chat" },
@@ -34,8 +34,8 @@ function displayChoices(long: boolean) {
 
 function modeChoices() {
   return [
-    { name: "✏️ Custom — Set a custom channel name", value: "custom" },
-    { name: "🎮 Roblox Version — Show the Roblox version", value: "roblox-version" },
+    { name: "✏️ Custom — ตั้งชื่อช่องเอง", value: "custom" },
+    { name: "🎮 Roblox Version — แสดงเวอร์ชัน Roblox", value: "roblox-version" },
   ];
 }
 
@@ -51,46 +51,46 @@ function robloxChannelChoices() {
 function trackAddSub(): SlashCommandSubcommandBuilder {
   return new SlashCommandSubcommandBuilder()
     .setName("add")
-    .setDescription("➕ Add an Executor tracker")
+    .setDescription("➕ เพิ่มตัวติดตาม Executor")
     .addStringOption((o) =>
       o
         .setName("display")
-        .setDescription("🎨 How to show this tracker")
+        .setDescription("🎨 รูปแบบการแสดงตัวติดตาม")
         .setRequired(true)
         .addChoices(displayChoices(true)),
     )
     .addStringOption((o) =>
       o
         .setName("executor")
-        .setDescription("🔍 Executor name (start typing to search)")
+        .setDescription("🔍 ชื่อ Executor (พิมพ์เพื่อค้นหา)")
         .setRequired(true)
         .setAutocomplete(true),
     )
     .addChannelOption((o) =>
       o
         .setName("channel")
-        .setDescription("📨 Target channel — required for Embed Status / Alert Message")
+        .setDescription("📨 ช่องปลายทาง — จำเป็นสำหรับ Embed Status / Alert Message")
         .setRequired(false)
         .addChannelTypes(ChannelType.GuildText),
     )
     .addStringOption((o) =>
       o
         .setName("content")
-        .setDescription("💬 Custom message for the post — Embed Status / Alert only (optional)")
+        .setDescription("💬 ข้อความกำหนดเองสำหรับโพสต์ — เฉพาะ Embed Status / Alert (ไม่บังคับ)")
         .setRequired(false)
         .setMaxLength(1500),
     )
     .addChannelOption((o) =>
       o
         .setName("category")
-        .setDescription("📁 Category for a new sub-channel — required for Text mode")
+        .setDescription("📁 หมวดสำหรับช่องใหม่ — จำเป็นสำหรับโหมด Text")
         .setRequired(false)
         .addChannelTypes(ChannelType.GuildCategory),
     )
     .addStringOption((o) =>
       o
         .setName("interval")
-        .setDescription("⏱️ Embed update frequency, e.g. 30s, 1m, 5m (10s–1h)")
+        .setDescription("⏱️ ความถี่อัปเดต embed เช่น 30s, 1m, 5m (10s–1h)")
         .setRequired(false),
     );
 }
@@ -98,25 +98,25 @@ function trackAddSub(): SlashCommandSubcommandBuilder {
 function trackRemoveSub(): SlashCommandSubcommandBuilder {
   return new SlashCommandSubcommandBuilder()
     .setName("remove")
-    .setDescription("🗑️ Remove an Executor tracker")
+    .setDescription("🗑️ ลบตัวติดตาม Executor")
     .addStringOption((o) =>
       o
         .setName("display")
-        .setDescription("🎨 Tracker type to remove")
+        .setDescription("🎨 ประเภทตัวติดตามที่ต้องการลบ")
         .setRequired(true)
         .addChoices(displayChoices(false)),
     )
     .addStringOption((o) =>
       o
         .setName("executor")
-        .setDescription("🔍 Executor name (start typing to search)")
+        .setDescription("🔍 ชื่อ Executor (พิมพ์เพื่อค้นหา)")
         .setRequired(true)
         .setAutocomplete(true),
     )
     .addChannelOption((o) =>
       o
         .setName("channel")
-        .setDescription("📨 Channel the tracker was set up in (Embed Status / Alert Message)")
+        .setDescription("📨 ช่องที่ตั้งตัวติดตามไว้ (Embed Status / Alert Message)")
         .setRequired(false)
         .addChannelTypes(ChannelType.GuildText),
     );
@@ -125,25 +125,25 @@ function trackRemoveSub(): SlashCommandSubcommandBuilder {
 function trackEditSub(): SlashCommandSubcommandBuilder {
   return new SlashCommandSubcommandBuilder()
     .setName("edit")
-    .setDescription("✏️ Change the message or update frequency of an Embed Status / Alert")
+    .setDescription("✏️ เปลี่ยนข้อความหรือความถี่อัปเดตของ Embed Status / Alert")
     .addStringOption((o) =>
       o
         .setName("executor")
-        .setDescription("🔍 Executor name (start typing to search)")
+        .setDescription("🔍 ชื่อ Executor (พิมพ์เพื่อค้นหา)")
         .setRequired(true)
         .setAutocomplete(true),
     )
     .addStringOption((o) =>
       o
         .setName("content")
-        .setDescription("💬 New custom message for the post (optional)")
+        .setDescription("💬 ข้อความกำหนดเองใหม่สำหรับโพสต์ (ไม่บังคับ)")
         .setRequired(false)
         .setMaxLength(1500),
     )
     .addStringOption((o) =>
       o
         .setName("interval")
-        .setDescription("⏱️ New embed update frequency, e.g. 30s, 1m, 5m (10s–1h)")
+        .setDescription("⏱️ ความถี่อัปเดต embed ใหม่ เช่น 30s, 1m, 5m (10s–1h)")
         .setRequired(false),
     );
 }
@@ -151,19 +151,19 @@ function trackEditSub(): SlashCommandSubcommandBuilder {
 function trackGroup(): SlashCommandSubcommandGroupBuilder {
   return new SlashCommandSubcommandGroupBuilder()
     .setName("track")
-    .setDescription("📡 Executor status and update tracking system")
+    .setDescription("📡 ระบบติดตามสถานะและการอัปเดต Executor")
     .addSubcommand(trackAddSub())
     .addSubcommand(trackRemoveSub())
     .addSubcommand(trackEditSub())
     .addSubcommand(
       new SlashCommandSubcommandBuilder()
         .setName("list")
-        .setDescription("📋 View all configured Executors (grouped by format)"),
+        .setDescription("📋 ดู Executor ที่ตั้งไว้ทั้งหมด (แยกตามรูปแบบ)"),
     )
     .addSubcommand(
       new SlashCommandSubcommandBuilder()
         .setName("refresh")
-        .setDescription("🔄 Force-update all statuses and embeds immediately"),
+        .setDescription("🔄 บังคับอัปเดตสถานะและ embed ทั้งหมดทันที"),
     );
 }
 
@@ -180,7 +180,7 @@ function botChannelAddSub(params: {
     .addStringOption((o) =>
       o
         .setName("mode")
-        .setDescription("🎨 How the channel name is built")
+        .setDescription("🎨 วิธีสร้างชื่อช่อง")
         .setRequired(true)
         .addChoices(modeChoices()),
     )
@@ -194,20 +194,20 @@ function botChannelAddSub(params: {
     .addChannelOption((o) =>
       o
         .setName("category")
-        .setDescription("📁 Or a category where a new channel is created")
+        .setDescription("📁 หรือหมวดที่ให้สร้างช่องใหม่")
         .setRequired(false)
         .addChannelTypes(ChannelType.GuildCategory),
     )
     .addStringOption((o) =>
       o
         .setName("display_name")
-        .setDescription("✏️ Channel name to use (Custom mode only)")
+        .setDescription("✏️ ชื่อช่องที่ต้องการใช้ (เฉพาะโหมด Custom)")
         .setRequired(false),
     )
     .addStringOption((o) =>
       o
         .setName("roblox_channel")
-        .setDescription("📡 Roblox channel to follow (Roblox Version mode only)")
+        .setDescription("📡 ช่อง Roblox ที่ต้องการติดตาม (เฉพาะโหมด Roblox Version)")
         .setRequired(false)
         .addChoices(robloxChannelChoices()),
     );
@@ -216,33 +216,33 @@ function botChannelAddSub(params: {
 function botChatGroup(): SlashCommandSubcommandGroupBuilder {
   return new SlashCommandSubcommandGroupBuilder()
     .setName("chat")
-    .setDescription("💬 Chat channel renamed automatically by Roblox version")
+    .setDescription("💬 ช่องแชทที่บอทเปลี่ยนชื่อตามเวอร์ชัน Roblox หรือชื่อกำหนดเอง")
     .addSubcommand(
       botChannelAddSub({
-        description: "➕ Set up a chat channel renamed by Roblox version",
-        channelDescription: "💬 Existing text channel to use",
+        description: "➕ ตั้งช่องแชทที่บอทจะเปลี่ยนชื่อให้",
+        channelDescription: "💬 ช่องข้อความที่มีอยู่แล้วที่ต้องการใช้",
       }),
     )
     .addSubcommand(
       new SlashCommandSubcommandBuilder()
         .setName("remove")
-        .setDescription("🗑️ Remove the bot chat channel"),
+        .setDescription("🗑️ ลบช่องแชทของบอท"),
     )
     .addSubcommand(
       new SlashCommandSubcommandBuilder()
         .setName("list")
-        .setDescription("📋 View the current bot chat channel settings"),
+        .setDescription("📋 ดูการตั้งค่าช่องแชทของบอท"),
     )
     .addSubcommand(
       new SlashCommandSubcommandBuilder()
         .setName("refresh")
-        .setDescription("🔄 Force-update the bot chat channel name immediately"),
+        .setDescription("🔄 บังคับอัปเดตชื่อช่องแชททันที"),
     );
 }
 
 export const data = new SlashCommandBuilder()
   .setName("ex")
-  .setDescription("🎛️ Manage the Executor tracking and status system")
+  .setDescription("🎛️ จัดการระบบติดตามสถานะ Executor")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .addSubcommandGroup(trackGroup())
   .addSubcommandGroup(botChatGroup());

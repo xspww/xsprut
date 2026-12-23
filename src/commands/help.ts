@@ -6,7 +6,7 @@ import type { CommandOption } from "./index";
 
 export const data = new SlashCommandBuilder()
   .setName("help")
-  .setDescription("📖 Show bot commands and usage (grouped by category)")
+  .setDescription("📖 แสดงคำสั่งและวิธีใช้ของบอท (แยกตามหมวด)")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 
 interface HelpGroup {
@@ -18,7 +18,7 @@ interface HelpGroup {
 const HELP_GROUPS: HelpGroup[] = [
   {
     emoji: "🎮",
-    name: "Roblox Updates",
+    name: "อัปเดต Roblox",
     entries: [
       "/robloxalert add",
       "/robloxalert remove",
@@ -28,7 +28,7 @@ const HELP_GROUPS: HelpGroup[] = [
   },
   {
     emoji: "🚀",
-    name: "Executor Tracking",
+    name: "ติดตาม Executor",
     entries: [
       "/ex track add",
       "/ex track edit",
@@ -43,7 +43,7 @@ const HELP_GROUPS: HelpGroup[] = [
   },
   {
     emoji: "🛡️",
-    name: "Security",
+    name: "ความปลอดภัย",
     entries: [
       "/protectroom setup",
       "/protectroom edit",
@@ -58,8 +58,9 @@ const HELP_GROUPS: HelpGroup[] = [
   },
   {
     emoji: "⚙️",
-    name: "Other",
+    name: "อื่น ๆ",
     entries: [
+      "/panel",
       "/status add",
       "/status remove",
       "/status list",
@@ -89,7 +90,7 @@ type CommandJson = {
  */
 function flattenCommand(commandData: CommandJson): { path: string; description: string }[] {
   const baseName = commandData.name;
-  const baseDesc = commandData.description ?? "No description available.";
+  const baseDesc = commandData.description ?? "ไม่มีคำอธิบาย";
   const results: { path: string; description: string }[] = [];
 
   // If there are no sub-options, just return the base command.
@@ -102,14 +103,14 @@ function flattenCommand(commandData: CommandJson): { path: string; description: 
   for (const opt of commandData.options) {
     if (opt.type === 1) { // Subcommand
       const subPath = `/${baseName} ${opt.name}`;
-      results.push({ path: subPath, description: opt.description ?? "No description" });
+      results.push({ path: subPath, description: opt.description ?? "ไม่มีคำอธิบาย" });
     } else if (opt.type === 2) { // SubcommandGroup
       const groupName = opt.name;
       if (opt.options) {
         for (const sub of opt.options) {
           if (sub.type === 1) {
             const subPath = `/${baseName} ${groupName} ${sub.name}`;
-            results.push({ path: subPath, description: sub.description ?? "No description" });
+            results.push({ path: subPath, description: sub.description ?? "ไม่มีคำอธิบาย" });
           }
         }
       }
@@ -145,7 +146,7 @@ function chunkLines(name: string, lines: string[]): { name: string; value: strin
 
   for (const line of lines) {
     if ((chunk + "\n" + line).length > 1000) {
-      fields.push({ name: index === 1 ? name : `${name} (continued)`, value: chunk });
+      fields.push({ name: index === 1 ? name : `${name} (ต่อ)`, value: chunk });
       index++;
       chunk = line;
     } else {
@@ -181,7 +182,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
     if (uncategorized.length > 0) {
       fields.push(
         ...chunkLines(
-          `➕  Additional  ·  ${uncategorized.length}`,
+          `➕  เพิ่มเติม  ·  ${uncategorized.length}`,
           uncategorized.map((path) => `\`${path}\`  ${shortDesc(descMap.get(path) ?? "—")}`),
         ),
       );
@@ -192,16 +193,16 @@ export async function execute(interaction: ChatInputCommandInteraction) {
 
     const embed = new EmbedBuilder()
       .setColor(0x5865f2)
-      .setTitle("📖  Command Reference")
+      .setTitle("📖  รวมคำสั่ง")
       .setDescription(
-        "All available commands, grouped by category.\n" +
-          "• Required options must be filled in when running a command.\n" +
-          "• Every command requires **Administrator** permission.",
+        "คำสั่งทั้งหมด แยกตามหมวดหมู่\n" +
+          "• option ที่จำเป็นต้องกรอกเมื่อใช้คำสั่ง\n" +
+          "• ทุกคำสั่งต้องมีสิทธิ์ **Administrator**",
       )
       .setThumbnail(avatarUrl ?? null)
       .addFields(fields)
       .setFooter({
-        text: `Made by xspww  •  ${totalCommands} commands`,
+        text: `สร้างโดย xspww  •  ${totalCommands} คำสั่ง`,
         iconURL: avatarUrl,
       })
       .setTimestamp();
@@ -211,7 +212,7 @@ export async function execute(interaction: ChatInputCommandInteraction) {
     logger.error("Error executing help command:", error);
     if (!interaction.replied && !interaction.deferred) {
       return interaction.reply({
-        content: "❌ An error occurred while loading the help commands",
+        content: "❌ เกิดข้อผิดพลาดขณะโหลดรายการคำสั่ง",
         flags: MessageFlags.Ephemeral,
       });
     }

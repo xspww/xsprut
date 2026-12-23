@@ -4,7 +4,7 @@ import { requireAdmin, requireGuild } from "../lib/guards";
 
 export const data = new SlashCommandBuilder()
   .setName("panel")
-  .setDescription("🎛️ เปิด Server Configuration Panel")
+  .setDescription("🎛️ เปิดแผงตั้งค่าเซิร์ฟเวอร์")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 
 export async function execute(interaction: ChatInputCommandInteraction) {

@@ -12,16 +12,16 @@ import { invalidateAlerts } from "../lib/dbCache";
 
 export const data = new SlashCommandBuilder()
   .setName("robloxalert")
-  .setDescription("📢 Manage the Roblox update alert system")
+  .setDescription("📢 จัดการระบบแจ้งเตือนอัปเดต Roblox")
   .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
   .addSubcommand((subcommand) =>
     subcommand
       .setName("add")
-      .setDescription("➕ Enable alerts in this channel")
+      .setDescription("➕ เปิดแจ้งเตือน (ค่าเริ่มต้น: ช่องนี้)")
       .addStringOption((option) =>
         option
           .setName("roblox_channel")
-          .setDescription("🎮 Roblox channel to track")
+          .setDescription("🎮 ช่อง Roblox ที่ต้องการติดตาม")
           .setRequired(true)
           .addChoices(
             ...ROBLOX_CHANNELS.map((channel) => ({
@@ -33,25 +33,25 @@ export const data = new SlashCommandBuilder()
       .addChannelOption((option) =>
         option
           .setName("channel")
-          .setDescription("📨 Target channel for alerts (default: current channel)")
+          .setDescription("📨 ช่องปลายทางสำหรับแจ้งเตือน (ค่าเริ่มต้น: ช่องปัจจุบัน)")
           .setRequired(false)
           .addChannelTypes(ChannelType.GuildText),
       )
       .addStringOption((option) =>
         option
           .setName("message")
-          .setDescription("💬 Custom message sent before the alert (e.g. @everyone)")
+          .setDescription("💬 ข้อความกำหนดเองที่ส่งก่อนแจ้งเตือน (เช่น @everyone)")
           .setRequired(false),
       ),
   )
   .addSubcommand((subcommand) =>
     subcommand
       .setName("remove")
-      .setDescription("➖ Disable alerts in this channel")
+      .setDescription("➖ ปิดแจ้งเตือน (ค่าเริ่มต้น: ช่องนี้)")
       .addStringOption((option) =>
         option
           .setName("roblox_channel")
-          .setDescription("🎮 Roblox channel to stop tracking")
+          .setDescription("🎮 ช่อง Roblox ที่ต้องการหยุดติดตาม")
           .setRequired(true)
           .addChoices(
             ...ROBLOX_CHANNELS.map((channel) => ({
@@ -63,13 +63,13 @@ export const data = new SlashCommandBuilder()
       .addChannelOption((option) =>
         option
           .setName("channel")
-          .setDescription("📨 Target channel to disable alerts in (default: current channel)")
+          .setDescription("📨 ช่องปลายทางที่จะปิดแจ้งเตือน (ค่าเริ่มต้น: ช่องปัจจุบัน)")
           .setRequired(false)
           .addChannelTypes(ChannelType.GuildText),
       ),
   )
   .addSubcommand((subcommand) =>
-    subcommand.setName("list").setDescription("📋 View the alerts set up in this server"),
+    subcommand.setName("list").setDescription("📋 ดูการแจ้งเตือนที่ตั้งไว้ในเซิร์ฟเวอร์นี้"),
   );
 
 export async function execute(interaction: ChatInputCommandInteraction) {
