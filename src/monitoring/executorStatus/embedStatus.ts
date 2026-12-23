@@ -656,6 +656,28 @@ function collectDueFeeds(
 
 // ─── Entry points ────────────────────────────────────────────────────────
 
+/**
+ * Refresh every Embed Status feed after a Roblox LIVE update was detected.
+ *
+ * The new hash is passed in so a card that falls back to the LIVE version
+ * repaints with the version the monitor just detected instead of one from the
+ * short-lived version cache. Rejections propagate: the caller decides how a
+ * failed refresh is handled (it must never affect update detection).
+ */
+export async function refreshEmbedStatusForRobloxUpdate(
+  robloxLiveVersion: string,
+): Promise<void> {
+  const feeds = db
+    .prepare(
+      `SELECT DISTINCT guildId, channelId FROM executorEmbedStatusChannels WHERE enabled = 1`,
+    )
+    .all() as EmbedFeedKey[];
+  if (feeds.length === 0) return;
+
+  const exploits = await fetchExecutorData();
+  await requestEmbedRefresh(feeds, snapshotOf(exploits, robloxLiveVersion));
+}
+
 /** Force-refresh every enabled feed immediately. */
 export async function forceRefreshEmbeds(): Promise<void> {
   const feeds = db

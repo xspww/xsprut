@@ -18,6 +18,7 @@ import {
 import { sendUpdate, sendPreUpdate, sendRevert } from "./alerts";
 import { ConfirmationTracker } from "./confirmation";
 import { delay } from "../lib/http";
+import { refreshEmbedStatusForRobloxUpdate } from "./executorStatus/embedStatus";
 
 function addVersion(hash: string, channel: string) {
   db.prepare(
@@ -64,6 +65,16 @@ function updateChannelState(channel: RobloxChannel, hash: string, version?: stri
     `,
   ).run(channel, hash, version ?? null);
   invalidateChannelState(channel);
+
+  // Embed Status cards show the LIVE version, so a committed LIVE change
+  // makes them stale now. Fire-and-forget: a slow WEAO fetch or a failed
+  // Discord edit must never delay or break update detection, and the card
+  // scheduler retries on its own interval.
+  if (channel === "LIVE") {
+    void refreshEmbedStatusForRobloxUpdate(hash).catch((error) => {
+      logger.error("Embed Status refresh after Roblox update failed:", error);
+    });
+  }
 }
 
 /**
