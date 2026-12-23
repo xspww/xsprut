@@ -70,7 +70,7 @@ npm run build
 npm start
 ```
 
-บน Windows ไฟล์ `register-commands.bat` และ `start-bot.bat` ทำแบบเดียวกันโดยไม่ต้องพิมพ์คำสั่ง
+บน Windows ไฟล์ `register-commands.bat` ทำแบบเดียวกันโดยไม่ต้องพิมพ์คำสั่ง
 
 > ถ้าไม่ได้ตั้งค่า `DISCORD_GUILD_ID` Discord ก็อาจใช้เวลาถึงหนึ่งชั่วโมงกว่าจะเผยแพร่ commands
 

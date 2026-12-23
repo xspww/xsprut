@@ -45,7 +45,7 @@ npm start             # node dist/index.js (requires .env + DISCORD_BOT_TOKEN + 
 - `?inv` requires `Create Instant Invite` bot permission; in **Code** verification mode it creates a single-use invite + one cryptographically random `XXXX-XXX-XXXX` code (stored as SHA-256 hash). The plaintext code is visible in the reply for 30 seconds — run `?inv` where only trusted members can read.
 - Captcha session TTL = 3 min (`CAPTCHA_MAX_ATTEMPTS` = 3). Invite code TTL = 30 min (`INVITE_CODE_LENGTH` = 11, `INVITE_CODE_ALPHABET` excludes ambiguous `0/O`, `1/I`).
 - DB migrations include historical cleanups (`DROP TABLE IF EXISTS musicPanels`, `lockdowns`, `botVoiceChannels`, `executorStatusChannels` in `src/lib/dbMigrations.ts`). Don't remove those.
-- `start-bot.bat` and `register-commands.bat` set `PATH` to `C:\Program Files\nodejs`.
+- `register-commands.bat` sets `PATH` to `C:\Program Files\nodejs`.
 - CI (`.github/workflows/build.yml`) runs `npm ci`, `npm run build`, `npm run typecheck`, `npm test` on Node 20 and 22, `fail-fast: false`. A second job (`slop-gate`) runs the AI SLOP Detector over the TypeScript sources — see below.
 
 ## Static analysis gate (AI SLOP Detector)
